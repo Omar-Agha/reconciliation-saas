@@ -1,0 +1,80 @@
+# Financial domain
+
+## Confirmed requirements
+
+- Every financial record and decision belongs to an organization. Reads and writes, including background processing, must establish the organization and enforce its boundary. Manual decisions require explicit tenant authorization and an audit record.
+- Preserve original imported evidence and its provenance. Repairs, reclassification, and reversal must leave the original values and decision history available. Report invalid rows and retain enough information to explain how accepted rows were normalized.
+- Store and calculate money with exact values and explicit currencies. Define precision and rounding. Cross-currency comparison requires a separately defined conversion rule and is deferred from the initial MVP.
+- Prevent duplicate financial records from repeated imports, double allocation, and allocation above the available amount. Retrying work must preserve the business outcome. Concurrent runs and manual operations must keep financial state consistent. Confirmations and reversals must be atomic.
+- Keep the engine independent of provider formats and interfaces. Deterministic matching evaluates explicit, prioritized strategies. Bound candidate searches, especially for groups. Ambiguity must reach review unless an explicit policy provides sufficient evidence to confirm a match.
+- Preserve the rule configuration, inputs, and evidence needed to explain and reproduce execution results. Make automatic and manual outcomes distinguishable in history.
+- The long-term scope includes one-to-one, one-to-many, many-to-one, partial, fee-adjusted, reference-based, and settlement-batch matching. It also includes amount and date tolerances, duplicate and missing transaction detection, overpayment detection, and refund and reversal relationships. A rule must expose any residual difference. Only genuine source records and explicitly modeled accounting facts can account for a difference.
+
+## Terminology
+
+| Term | Meaning |
+| --- | --- |
+| **Data source** | An organization’s configured origin of financial records, such as a payment provider statement or an order ledger. |
+| **Import batch** | A traceable attempt to process a supplied file for one source using a captured mapping and normalization configuration. |
+| **Source row** | Original row values and their location in the uploaded file, including the sheet or record position where applicable. |
+| **Normalized transaction** | A typed financial record derived from source evidence, with original values still available through its provenance. |
+| **Rule version** | An immutable set of matching conditions, strategy priorities, and confirmation criteria. |
+| **Reconciliation run** | An execution of a rule snapshot against a defined scope of eligible transactions in selected sources. |
+| **Candidate** | A transaction or bounded group that satisfies selection criteria and is eligible for strategy evaluation. |
+| **Match group** | A proposed or confirmed relationship between transactions across sources, with its supporting evidence and decision history. |
+| **Allocation** | The exact portion of one transaction associated with a confirmed match group. A proposal may carry intended amounts before confirmation. |
+| **Residual amount** | The remaining reconcilable magnitude on a transaction after its active confirmed allocations. |
+| **Exception** | An investigation record for an unmatched, ambiguous, partially matched, or inconsistent outcome. Its resolution records what happened and refers back to the evidence. |
+| **Reconciliation reversal** | An authorized decision that undoes a previous confirmation and releases its allocations while retaining the original decision. A refund or reversal reported by a source is a financial record with its own provenance. |
+
+## Preliminary model
+
+These entities and relationships guide phase planning. Their schema, naming, and lifecycle details will be ratified in the implementation phases.
+
+| Entity or value | Ownership and key relationships |
+| --- | --- |
+| `Organization` and `Membership` | Tenancy owns organization membership and each user’s role in that organization. |
+| `DataSource` | Belongs to one organization and describes the origin and interpretation of its records. |
+| `ImportBatch` and `SourceRow` | Ingestion records file identity, storage reference, file and sheet or row provenance, mapping snapshot, validation outcomes, and processing state for a source. |
+| `Transaction` and `Money` | Transactions owns normalized records. Each record links to its source and row and may carry an external identity, match reference, effective date or timestamp, signed amount, and currency. `Money` carries exact amount and currency metadata. |
+| `RuleVersion` and `ReconciliationRun` | Reconciliation owns immutable rule versions and runs tied to an organization, source selection, captured inputs, and execution outcomes. |
+| `MatchGroup`, `Allocation`, and `ReconciliationDecision` | Reconciliation owns proposed relationships, confirmed portions of participating records, and confirmation, rejection, or reversal history. |
+| `ExceptionCase` and `InvestigationNote` | Exceptions owns investigation status, classifications, resolution reasons, and notes linked to the relevant transactions, proposed matches, or runs. |
+| `AuditEvent` | Audit records the organization, actor, action, affected identifiers, time, and reason where applicable. Access and retention follow the sensitivity of the underlying records. |
+
+### Money and record interpretation
+
+- Store a signed integer count of minor units plus an explicit currency code. Use a defined set of supported currency codes and pin the currency scale used during normalization so historical values remain interpretable. Preserve source text separately from its parsed value.
+- Parse decimal text directly into integer minor units with an explicitly configured number format. Spreadsheet parsing must also deliver exact numeric values to normalization. Reject values that cannot be represented exactly at the supported scale or that exceed the supported range, including integer bounds for magnitude and aggregate calculations. The initial import policy performs zero rounding. Any future rounding requires a defined operation, scale, and mode with the pre-rounding value retained.
+- Define what signs mean per source, including debit and credit fields, so a rule can compare expected financial directions across sources. Record source amount, sign, and date semantics in the normalization configuration. Preserve date-only values as dates and require explicit timezone interpretation for source timestamps that lack an offset when an instant is needed.
+- Store allocations as positive magnitudes in the transaction’s currency. Remaining capacity is the transaction’s absolute reconcilable amount less active confirmed allocations. A zero amount has no allocatable capacity. Amount and currency comparisons use the rule’s direction and amount semantics explicitly.
+
+### Provenance and repeat processing
+
+- Keep original files in private storage and retain source row values and positions, the mapping and normalization versions, and the link from each accepted record to its evidence. Record rejected rows with structured errors visible to authorized users. Keep row values out of general application logs.
+- Record a content hash scoped to the organization and source for repeated-file detection. Reuse an import’s durable identity across retries and protect record creation with database uniqueness where a stable identity is established. An identical file received under a different mapping requires an explicit correction or reprocessing workflow with a recorded relationship to the original batch.
+- Prefer a stable external transaction identity when the source guarantees it is unique within its documented scope. Otherwise use replay-safe row identity and treat possible duplicates across distinct files as review cases until the source has an approved duplicate policy. Equal amounts, dates, and references can describe distinct transactions.
+
+### Matching and historical evidence
+
+- Start with one-to-one matching on an exact mapped reference and normalized amount magnitude in the same currency, with explicit direction compatibility. Require a unique eligible counterpart for each side in the strategy’s input set and enough available capacity to allocate both amounts in full. Record the strategy and conditions that justified confirmation. Route missing references or competing candidates to review as appropriate for the rule.
+- Select candidates within captured organization, source, currency, and eligibility boundaries. Evaluate strategies in their captured order and use a stable evaluation order. Record ambiguity or candidate-search limits explicitly when a rule cannot establish a unique result. Later grouped strategies need explicit size and search limits.
+- Capture the rule version and effective settings, strategy implementation version, source scope, and immutable input references with captured eligibility and available amounts. Preserve confirmations, candidates or candidate evidence needed to explain outcomes, and conflicts discovered at commit time. A historical evaluation uses the original captured conditions. A new execution uses its own run identity and captures current state.
+- A match proposal records the intended allocations and its evidence. Confirmation checks the current state and commits the financial change. An authorized manual confirmation can resolve a missing or ambiguous reference for an otherwise eligible full one-to-one match with exact same-currency amounts and compatible directions. Manual confirmation and reversal record the actor and reason. Exception resolution records investigation and disposition. It changes allocations only through the corresponding reconciliation operation.
+
+### Atomic confirmation and reversal
+
+- Use one database transaction per confirmation or reversal. Lock participating transaction rows in a consistent order, recheck tenant, source, currency, direction, current decision state, and remaining capacity, then commit allocations, the decision, and its audit event together. Every allocation-changing path must observe the same locking protocol. A conflict re-enters evaluation or review with its reason recorded.
+- Use tenant-aware foreign keys and uniqueness constraints to enforce relationship integrity and operation idempotency. Validate the sum of active allocations under locks because capacity spans multiple rows. The MVP's full one-to-one confirmation can reserve each transaction once. Future partial confirmation may reuse a transaction only within remaining capacity.
+- Use a durable operation key so a retried confirmation, import, or run can resume incomplete work or return its recorded outcome. A reversal preserves the original allocations and decision, records the reversal once, and restores capacity in the same transaction. Expose reversal history in subsequent review and reporting.
+
+## Open design questions
+
+- Which currencies and maximum amounts belong in the initial supported set, and which metadata source provides minor-unit scales?
+- Which sign, date, and timezone mappings are required by the first real customer files? Which formats represent separate gross, net, and fee values?
+- What external keys are dependable per source? How should operators correct a mapping, reprocess an identical file, and supersede a normalized record with existing allocations?
+- What evidence should be retained for candidate selection, historical replay, and rejected rows, and what retention periods govern raw uploads, normalized records, and audit history?
+- Which tenant roles can confirm, reverse, or resolve financial decisions? Which actions require a second reviewer?
+- Which partial or grouped cases enter the first release after deterministic one-to-one matching? How should zero-value, refund, and settlement records participate?
+
+See [Product scope](PRODUCT.md), [Application architecture](ARCHITECTURE.md), [Delivery roadmap](ROADMAP.md), and [Architectural decisions](DECISIONS.md).

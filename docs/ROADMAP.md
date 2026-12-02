@@ -1,0 +1,65 @@
+# Implementation roadmap
+
+Phase 0 architecture was approved for Phase 1. Use each phase's implementation brief to confirm its scope. Complete the end-to-end MVP workflow by Phase 7. Phase 8 adds commercial controls, and Phase 9 establishes production release readiness. See [Product](PRODUCT.md) for MVP boundaries and [Decisions](DECISIONS.md) for open design questions.
+
+Each phase closes when its acceptance criteria are demonstrated through the relevant entry points and business-critical behavior is covered by automated tests. Changes to tenant ownership, permissions, financial state, or background processing require regression coverage for the relevant invariants. Test PostgreSQL-specific constraints and locking on PostgreSQL.
+
+## Phase 1 — Project foundation, architecture, authentication, and tenancy
+
+**Status — Complete and ready for architectural review.** Verification used PostgreSQL 18.7 and included 24 passing Pest tests, the frontend production build, formatting and static analysis, and Chrome workflows against both Filament panels and the running queue. See [the Phase 1 verification record](PHASE-1-STATUS.md).
+
+- Record compatible stable dependency versions and local setup commands after architecture approval. The Laravel application boots with PostgreSQL and Redis and exposes an Inertia entry point and two dedicated Filament panels.
+- A user can register, authenticate, create an organization, and select among organizations with active memberships. The database enforces valid and unique user–organization memberships. Tests demonstrate different roles for the same user in two organizations.
+- Account verification, password recovery, account management, organization invitations, role changes, removal, and ownership transfer work through the shared identity and customer panel entry points. PostgreSQL enforces exactly one owner per organization at commit. Expired and consumed invitations cannot create memberships.
+- Server-side checks reject an unauthorized tenant or panel selection through direct requests. A platform administrator can access authorized platform functions. Tenant financial authorization requires a separately verified tenant role.
+- Queued invitation delivery establishes and clears organization context explicitly. Tests verify missing or invalid scope fails and subsequent jobs start cleanly. Horizon requires verified platform privileges.
+- Critical organization changes and platform privilege grants record audit history in the same transaction. The phase closes after PostgreSQL migrations, the complete Pest suite, route and queue verification, a frontend build, static analysis, and available browser checks.
+
+## Phase 2 — Data sources, file ingestion, and column mapping
+
+- An authorized member can configure a data source, upload supported CSV and Excel (.xlsx) files, preview rows, and select or reuse a column mapping. Batch history shows processing status and errors with actionable row references.
+- Upload validation rejects unsupported, malformed, or oversized inputs according to documented limits. The parser treats formulas as untrusted input and reports unsupported mapped cells with row references. Source files are stored privately and verified tenant authorization is required to retrieve them.
+- Queued ingestion processes representative files within documented size limits with bounded memory. A retry or repeated submission within the approved import identity scope cannot commit duplicate accepted rows. Original file and row provenance remains available for Phase 3 normalization.
+
+## Phase 3 — Financial transaction domain and normalization
+
+- Accepted rows normalize into exact monetary amounts with explicit currency, date and source identity, and a traceable link to the original row. CSV and Excel fixtures cover multiple currency precisions, invalid precision, invalid dates, and range boundaries.
+- Validation and duplicate outcomes are visible in import results. Retrying normalization cannot duplicate transactions, and independently valid rows with identical economic fields are handled using the approved source identity policy.
+- Tenant-scoped transaction views show normalized values and authorized access to original evidence. Database and application tests reject cross-organization references and unauthorized reads.
+
+## Phase 4 — Reconciliation domain and matching engine
+
+- An authorized member can configure supported matching conditions and execute a run over two selected data sources in the same organization. Each run preserves its input scope, rule configuration, and engine version or equivalent execution identity.
+- The initial rule uses equality on the configured normalized reference and exact amounts in the same currency, with explicitly mapped transaction directions. The engine confirms only eligible, unambiguous one-to-one candidates. Tests cover ambiguous, unmatched, cross-currency, direction, and overlapping candidate cases. Results explain the applicable rule and outcome.
+- Match and allocation changes commit atomically. PostgreSQL tests demonstrate that overlapping runs and queue retries cannot over-allocate a transaction or duplicate a committed financial outcome. Fixtures demonstrate reproducible results for the same inputs and rules.
+
+## Phase 5 — Exception management and manual reconciliation
+
+- Authorized reviewers can inspect source evidence, investigate unmatched and ambiguous records, record reasons and notes, and confirm or reject eligible proposals. They can create eligible full one-to-one manual matches and resolve or classify exceptions.
+- An authorized reversal restores available amounts and retains the original match, its evidence, and a linked reversal record. Tests exercise decision and reversal permissions, atomicity, and conflicting operations.
+- Manual financial actions record the actor, organization, time, reason, and affected records. Original source evidence remains available after resolution.
+
+## Phase 6 — Customer dashboard, reporting, and audit workflows
+
+- The customer panel supports navigation across imports, transactions, runs, matches, and exceptions with searchable and filterable tables, clear statuses, and meaningful empty states.
+- Team management uses the invitation and membership workflows established in Phase 1.
+- A reviewer can retrieve historical run reports and audit records through authorized views. Report totals reconcile to stored run results by currency. CSV exports neutralize formula-like text in untrusted fields. Tests verify tenant scoping for views and exports.
+
+## Phase 7 — Public website and customer onboarding
+
+- Public Vue pages present product capabilities, use cases, pricing information, and legal and informational content approved for launch. Registration, sign-in, and organization onboarding use the Phase 1 account and tenancy flows.
+- An end-to-end scenario demonstrates a new customer reaching the customer panel, inviting a teammate, configuring data sources, importing two files, running reconciliation, resolving an exception, and exporting a report.
+- The initial English flow is responsive and keyboard-accessible. User-facing strings and layout conventions support future localization and right-to-left layouts.
+
+## Phase 8 — Subscription plans, usage tracking, and commercialization
+
+- Billing defines plans and entitlements separately from the financial domain. The product enforces the approved limits at server-side application entry points and makes the active plan and usage visible to authorized users.
+- Tests cover organization scoping, metering retries, quota boundaries, and concurrent requests. Platform operators can manage plans through authorized workflows with audit records.
+- Payment-provider billing integration requires its own explicit approval and implementation brief.
+
+## Phase 9 — Security hardening, performance, testing, and deployment
+
+- The production Docker deployment operates with PostgreSQL, Redis, queue workers, Horizon, scheduled tasks, and private storage. Operators can monitor service health and failed jobs with authorization appropriate to each interface.
+- Deployment and recovery exercises demonstrate database and storage restoration, safe job redelivery, and rollback or forward recovery using documented procedures.
+- Release tests cover cross-tenant access through HTTP, Filament, jobs, files, and exports. The release review verifies upload protections, relevant rate limits, secure configuration, sensitive-data redaction, and auditable privileged actions.
+- Representative large imports and overlapping reconciliation runs meet the workload and performance targets agreed before release. Critical financial and authorization regressions are resolved before deployment.

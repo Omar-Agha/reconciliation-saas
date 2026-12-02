@@ -1,0 +1,26 @@
+{
+    "name": "reconciliation-saas",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=22.12.0"
+    },
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite --host 127.0.0.1 --strictPort",
+        "typecheck": "vue-tsc --noEmit"
+    },
+    "dependencies": {
+        "@inertiajs/vue3": "^3.0.0",
+        "vue": "^3.5.0"
+    },
+    "devDependencies": {
+        "@tailwindcss/vite": "^4.1.0",
+        "@vitejs/plugin-vue": "^6.0.0",
+        "laravel-vite-plugin": "^3.1.0",
+        "tailwindcss": "^4.1.0",
+        "typescript": "~5.9.0",
+        "vite": "^8.0.0",
+        "vue-tsc": "^3.3.0"
+    }
+}

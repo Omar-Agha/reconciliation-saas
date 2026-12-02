@@ -1,0 +1,46 @@
+@import "tailwindcss" source(none);
+@source "../js";
+@source "../views/app.blade.php";
+
+@theme {
+    --color-ink: #132d35;
+    --color-brand: #115c55;
+    --color-brand-dark: #0c4842;
+    --color-paper: #f5f7f6;
+}
+
+@layer base {
+    body {
+        @apply bg-paper text-ink antialiased;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-brand;
+    }
+}
+
+@layer components {
+    .button {
+        @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-transparent px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .button-primary {
+        @apply bg-brand text-white hover:bg-brand-dark;
+    }
+
+    .button-secondary {
+        @apply border-slate-300 bg-white text-ink hover:bg-slate-100;
+    }
+
+    .text-link {
+        @apply rounded-sm font-semibold text-brand underline decoration-brand/40 underline-offset-4 hover:text-brand-dark;
+    }
+
+    .text-field {
+        @apply block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-ink outline-offset-2 aria-invalid:border-red-600;
+    }
+
+    .form-card {
+        @apply rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8;
+    }
+}
