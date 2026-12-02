@@ -159,6 +159,16 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Phase 2.1 implementation choices** — Preserve the approved seven classifications and support optional account label, currency and IANA timezone. Currency validation checks three-letter syntax. Phase 3 owns the supported currency set. External identifier reliability will be modeled when a mapping can bind it to a specific field. Source management is delivered in the customer panel in 2.1 as required by the implementation brief.
 
+## D016 · Verified storage before registration
+
+**Status** — Implemented in Phase 2.2.
+
+**Decision** — Write each candidate to a new private key and verify its size and SHA-256 before inserting the canonical batch. Coordinate writer and cleanup with an object-scoped PostgreSQL advisory lock. Compensate or sweep unreferenced candidates while preserving all registered evidence. A batch registration and its audit event commit together. Duplicate submissions reuse the canonical record and produce no separate audit event.
+
+**Rationale** — One database transaction can protect identity, lifecycle and the reference without implying atomicity with filesystem or object storage writes. A durable due time enables scheduled integrity checking after broker failure. Revisions fence stale jobs. Permission and checksum are verified before streaming a download, with an audit event for the authorized transfer attempt.
+
+**Alternatives considered** — Publishing a provisional batch before the write would require a separately visible staging lifecycle. A standalone file ledger would duplicate file identity for the initial one-batch-per-object design. Directly streaming unverified bytes could disclose data from a corrupt or replaced object. See [storage consistency and limitations](INGESTION.md#phase-22-storage-consistency).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

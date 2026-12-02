@@ -36,7 +36,8 @@ These entities and relationships guide phase planning. Their schema, naming, and
 | --- | --- |
 | `Organization` and `Membership` | Tenancy owns organization membership and each user’s role in that organization. |
 | `DataSource` | Implemented organization-owned source identity. Includes classification, optional account label, currency and timezone defaults, and an active or archived state. The same source can contain multiple currencies. Archival preserves its identity and history. |
-| `ImportBatch` and `ImportRow` | Ingestion proposes one batch per source and exact file hash, with private file metadata, published source rows, parser profile, and a frozen validation at confirmation. |
+| `ImportBatch` | Implemented organization/source upload aggregate. Contains protected original-file metadata, canonical SHA-256 identity, lifecycle state, revision, and integrity outcome. Cancellation and failure preserve the original. |
+| `ImportRow` | Planned evidence record at a stable source position, published only after a complete parse. Later validation pins the parser and mapping provenance. |
 | `MappingTemplate`, `MappingVersion`, and `ImportValidation` | Ingestion proposes source-specific reusable templates with immutable versions. Each validation pins its mapping or inline snapshot, effective defaults, diagnostics, and decision summary. |
 | `Transaction` and `Money` | Transactions owns normalized records. Each record links to its source and row and may carry an external identity, match reference, effective date or timestamp, signed amount, and currency. `Money` carries exact amount and currency metadata. |
 | `RuleVersion` and `ReconciliationRun` | Reconciliation owns immutable rule versions and runs tied to an organization, source selection, captured inputs, and execution outcomes. |

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthenticationController;
+use App\Http\Controllers\DownloadImportOriginalController;
 use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\OrganizationInvitationController;
 use App\Http\Controllers\OrganizationOnboardingController;
@@ -40,6 +41,11 @@ Route::middleware('auth')->group(function (): void {
 });
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
+    Route::get('/app/{organization}/import-batches/{batch}/original', DownloadImportOriginalController::class)
+        ->whereNumber(['organization', 'batch'])
+        ->middleware('throttle:30,1,original-evidence')
+        ->name('import-batches.original');
+
     Route::inertia('/onboarding', 'tenancy/Onboarding')->name('organizations.create');
     Route::post('/onboarding', [OrganizationOnboardingController::class, 'store'])->middleware('throttle:6,1,onboarding')->name('organizations.store');
     Route::post('/invitations/accept', [OrganizationInvitationController::class, 'accept'])->middleware('throttle:12,1,invitation-accept')->name('invitations.accept');

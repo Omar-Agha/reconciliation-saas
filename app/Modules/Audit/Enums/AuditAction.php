@@ -21,6 +21,11 @@ enum AuditAction: string
     case DataSourceUpdated = 'data_source.updated';
     case DataSourceArchived = 'data_source.archived';
     case DataSourceRestored = 'data_source.restored';
+    case ImportBatchCreated = 'import_batch.created';
+    case ImportBatchCancelled = 'import_batch.cancelled';
+    case ImportBatchFailed = 'import_batch.failed';
+    case ImportBatchRetried = 'import_batch.retried';
+    case ImportOriginalDownloaded = 'import_batch.original_downloaded';
 
     /** @return list<string> */
     public function metadataKeys(): array
@@ -33,6 +38,7 @@ enum AuditAction: string
             self::MemberRemoved => ['member_user_id', 'role'],
             self::OwnershipTransferred => ['previous_owner_user_id', 'owner_user_id'],
             self::DataSourceUpdated => ['changed_fields'],
+            self::ImportBatchFailed => ['failure_code'],
             default => [],
         };
     }

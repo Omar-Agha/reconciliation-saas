@@ -15,6 +15,7 @@ enum OrganizationPermission: string
     case ManageReconciliationRules = 'manage-reconciliation-rules';
     case ViewFinancialRecords = 'view-financial-records';
     case ImportFinancialRecords = 'import-financial-records';
+    case DownloadOriginalEvidence = 'download-original-evidence';
     case ExecuteReconciliation = 'execute-reconciliation';
     case InvestigateExceptions = 'investigate-exceptions';
     case ConfirmManualMatches = 'confirm-manual-matches';

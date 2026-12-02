@@ -4,7 +4,7 @@
 
 Phase 1 was architecturally approved as stated in the Phase 2.0 brief. The verified application baseline is `5b81727`. At the start of this assignment, `HEAD` matched that commit and `AGENTS.md` contained an existing uncommitted recovery-guidance edit. The historical Phase 1 verification record lists 24 passing Pest tests. That suite was run during Phase 1.
 
-Phase 2.0 design was architecturally approved subject to the Phase 2.1 product decisions. Phase 2.1 is the active assignment. See [Ingestion design](INGESTION.md) for the design and [Roadmap](ROADMAP.md) for the boundary with Phase 3.
+Phase 2.0 design was architecturally approved subject to the Phase 2.1 product decisions. Phase 2.1 is approved at `69f40a1`. Phase 2.2 is the active assignment. See [Ingestion design](INGESTION.md) for the design and [Roadmap](ROADMAP.md) for the boundary with Phase 3.
 
 ## Verification checkpoints
 
@@ -15,7 +15,7 @@ Phase 2.0 design was architecturally approved subject to the Phase 2.1 product d
 | 2.0 Parsing, mapping, validation and security | Draft documented | Compared PHP reader APIs with the installed runtime and inspected the locked XLSX formatter. Documented exact-value, provenance, resource, validation, and tenancy controls. |
 | 2.0 Implementation checkpoints and documentation integration | Approved with product decisions | Verified local links and anchors, Markdown table shape and whitespace, all six checkpoints, all eight lifecycle states, and matching scope across the roadmap, architecture, domain and decisions. |
 | 2.1 Data source domain and management | Complete, ready for architectural review | Additive migration applied. Focused Pest 11 passed, 91 assertions. Full Pest 35 passed, 271 assertions. Pint, Larastan, route listing, and Chrome customer workflows passed. |
-| 2.2 Private files and batch lifecycle | Not started | Pending |
+| 2.2 Private files and batch lifecycle | Complete, ready for architectural review | Additive migration applied. Focused Pest 17 passed, 154 assertions. Full Pest 52 passed, 426 assertions. Pint, Larastan, route listing, concurrent upload, fault recovery, live Horizon and Chrome original download checks passed. |
 | 2.3 CSV and XLSX parsing | Not started | Pending |
 | 2.4 Mapping and validation | Not started | Pending |
 | 2.5 Filament workflow | Not started | Pending |
@@ -42,6 +42,20 @@ Phase 2.0 design was architecturally approved subject to the Phase 2.1 product d
 - The implementation and approved product policy are reflected in `docs/INGESTION.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN.md`, `docs/DECISIONS.md`, and `docs/ROADMAP.md`. External ID reliability remains deferred until a mapping can bind it to a column. Phase 2.1 has no outstanding acceptance blocker. Phase 2.2 awaits authorization.
 
 ## 2.2 · Private files and batch lifecycle
+
+### Phase 2.2 implementation log
+
+- Context reviewed. Phase 2.2 will use the existing membership checks, source locks, PostgreSQL audit transactions, and queue tenant middleware. The storage boundary will verify a private object before registration and coordinate cleanup through a per-object PostgreSQL lock. Browser work is limited to the authorized download endpoint.
+- Domain and database checkpoint. Added `ImportBatch`, its factory and enums, and the additive `create_import_batches_table` migration. Defined canonical digest uniqueness, the tenant-qualified source foreign key, protected original metadata, and the pending integrity check index. PHP syntax checks passed. Migration and direct constraint checks are pending.
+- Private storage checkpoint. The additive migration applied successfully. Added the private `ingestion` disk, configurable byte limit and orphan grace, and `EvidenceStorage`, `EvidenceDigest`, and `ValidateOriginalUpload`. PHP syntax checks passed. Upload-level XLSX checks read ZIP directory metadata. CSV record and encoding validation remain in 2.3.
+- Upload and canonical registration checkpoint. Added `UploadImportBatch`, its new/reused result, policy/query classes, and upload audit action. A verified private write precedes registration. The PostgreSQL unique constraint resolves duplicate inserts, and the per-object lock and reference check govern compensation. PHP lint passed. Fault and concurrent upload tests are pending.
+- Workflow and recovery checkpoint. Added `ManageImportBatchLifecycle`, the actual `VerifyImportEvidence` job, due-work dispatch, and orphan cleanup commands. Revision checks fence cancelled work, and retry verifies the retained object before returning the same batch to Uploaded. PHP lint passed. Scheduler and recovery tests are pending.
+- Retrieval checkpoint. Registered `import-batches.original` and both console commands. Added permission checking, a verified temporary download stream, sanitized attachment filenames, private cache headers, and audit attribution. Browser verification and denial tests are pending. Upload remains an application operation for the later customer workflow.
+- Automated testing checkpoint. Added `tests/Feature/ImportBatchesTest.php` and its independent upload-process fixture. The first run passed the PostgreSQL contention case and the injected storage and registration failures. The remaining assertion compared a cache-control directive Laravel removed. The endpoint and assertion now use `private, no-store`. Removed two redundant checks reported by Larastan. Reruns are pending.
+- PostgreSQL and static verification checkpoint. Focused Pest passed 17 tests and 154 assertions. Full Pest passed 52 tests and 426 assertions. The concurrent test observed both private candidates while the two independently connected processes overlapped, verified cleanup skipped the locked candidates, and then verified one canonical object, batch and creation audit. Pint and Larastan passed. All seven migrations are applied in local PostgreSQL. Browser and live worker checks are pending.
+- Chrome verified original attachment bytes and private response headers for Owners and Admins, with denials for Analyst, Viewer, foreign-organization and platform accounts. The long-lived local Horizon worker had been booted before the private disk was configured and recorded an unreadable-evidence failure. Reloading the local worker and verifying recovery is in progress.
+- Final verification. After the local Horizon reload, an authorized retry restored the same synthetic failed batch at a newer revision. A fresh synthetic batch passed its queued integrity check on the running Redis/Horizon path, with its verified time recorded and pending due time cleared in PostgreSQL. The only new HTTP route is the original attachment. The local database was preserved.
+- Updated the Ingestion, Architecture, Domain, Decisions, and Roadmap documentation. Recorded the managed orphan and storage failure windows, the approved role split, and deferred parser checks. There are no outstanding Phase 2.2 acceptance blockers. S3-compatible deployment and Phase 2.3 format verification remain future work.
 
 - **Scope and dependencies.** Register a bounded file for an active source. Add private downloads, the initial batch lifecycle, durable queue scheduling and recovery, cancellation and scoped idempotency. Depends on 2.1 and approved duplicate, storage and download policies.
 - **Deliverables and database.** Add the Ingestion module, `import_batches` with immutable file metadata, stage, attempt and lease fields, private storage actions, and audit entries. Set up after-commit dispatch and a bounded recovery command or scheduler task. Use a test worker callback to verify the scheduling and fencing contract before parser jobs exist.

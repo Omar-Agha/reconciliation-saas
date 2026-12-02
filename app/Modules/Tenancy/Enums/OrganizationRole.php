@@ -33,6 +33,7 @@ enum OrganizationRole: string
                 OrganizationPermission::ManageReconciliationRules,
                 OrganizationPermission::ViewFinancialRecords,
                 OrganizationPermission::ImportFinancialRecords,
+                OrganizationPermission::DownloadOriginalEvidence,
                 OrganizationPermission::ExecuteReconciliation,
                 OrganizationPermission::InvestigateExceptions,
                 OrganizationPermission::ConfirmManualMatches,

@@ -1,6 +1,6 @@
 # Architecture
 
-The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. Phase 2.1 adds Data Sources and its tenant-scoped customer resource.
+The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. Phase 2.1 adds Data Sources and its customer resource. Phase 2.2 adds private Ingestion evidence and batch workflow.
 
 ## Technology stack
 
@@ -64,7 +64,7 @@ Reconciliation uses normalized transactions and explicit rules as inputs. Matchi
 
 ## Repository layout
 
-The following paths describe implemented and future ownership. `app/Modules/` currently contains `IdentityAccess`, `Tenancy`, `Audit`, and `DataSources`.
+The following paths describe implemented and future ownership. `app/Modules/` currently contains `IdentityAccess`, `Tenancy`, `Audit`, `DataSources`, and `Ingestion`.
 
 | Path | Contents |
 | --- | --- |
@@ -84,6 +84,8 @@ Phase 2.0 proposes a Data Sources module for persistent source identity and defa
 Filament will delegate to tenant-scoped application actions using the existing memberships and permission enum. Uploads and downloads use private Laravel storage. Redis/Horizon carries identifier-only jobs with explicit worker tenant context. PostgreSQL retains the lifecycle, bounded processing checkpoints, and fenced claims used to recover after missed dispatch or worker failure. See the [Ingestion design](INGESTION.md) and [implementation checkpoints](PHASE-2-STATUS.md).
 
 Phase 2.1 registers `DataSourceResource` at `/app/{tenant}/data-sources`. `CustomerAccess` establishes tenant context around the resource's policy checks, queries, and actions, including on Livewire requests. `DataSourceQuery` scopes list and detail queries. `ManageDataSources` checks membership and role again under the organization lock and locks the current row for updates, archive, or restore. Audit events commit in the same transaction. The schema provides `(organization_id, id)` as the future ingestion foreign-key target.
+
+Phase 2.2 uses a dedicated non-serving Laravel disk for original bytes and PostgreSQL for canonical batch identity. Registration follows verified storage completion. Writers and orphan cleanup coordinate through a per-object advisory lock. Upload and retry serialize with source archival. Owners, Admins, and Analysts can upload and manage batches, while Viewers can read scoped metadata. Original evidence download requires the distinct Owner/Admin permission and returns a verified private stream. The scheduler queues due integrity checks through Redis/Horizon. Recovery is fenced by revision. See [storage consistency and failure windows](INGESTION.md#phase-22-storage-consistency).
 
 ## Tenancy and access
 
