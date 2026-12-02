@@ -1,0 +1,102 @@
+# Phase 2 status
+
+## Baseline and scope
+
+Phase 1 was architecturally approved as stated in the Phase 2.0 brief. The verified application baseline is `5b81727`. At the start of this assignment, `HEAD` matched that commit and `AGENTS.md` contained an existing uncommitted recovery-guidance edit. The historical Phase 1 verification record lists 24 passing Pest tests. That suite was run during Phase 1.
+
+Phase 2.0 design was architecturally approved subject to the Phase 2.1 product decisions. Phase 2.1 is the active assignment. See [Ingestion design](INGESTION.md) for the design and [Roadmap](ROADMAP.md) for the boundary with Phase 3.
+
+## Verification checkpoints
+
+| Assignment | Implementation | Verification |
+| --- | --- | --- |
+| 2.0 Context and baseline review | Design work only | Verified by inspecting Git, the project documents, scoped membership and role checks, audit metadata conventions, migrations, storage configuration, Redis/Horizon configuration, and the locked spreadsheet dependency. |
+| 2.0 Model and lifecycle | Draft documented | Checked proposed entity ownership, relationship keys, stage transitions, and resumable work against the existing tenancy and queue conventions. |
+| 2.0 Parsing, mapping, validation and security | Draft documented | Compared PHP reader APIs with the installed runtime and inspected the locked XLSX formatter. Documented exact-value, provenance, resource, validation, and tenancy controls. |
+| 2.0 Implementation checkpoints and documentation integration | Approved with product decisions | Verified local links and anchors, Markdown table shape and whitespace, all six checkpoints, all eight lifecycle states, and matching scope across the roadmap, architecture, domain and decisions. |
+| 2.1 Data source domain and management | Complete, ready for architectural review | Additive migration applied. Focused Pest 11 passed, 91 assertions. Full Pest 35 passed, 271 assertions. Pint, Larastan, route listing, and Chrome customer workflows passed. |
+| 2.2 Private files and batch lifecycle | Not started | Pending |
+| 2.3 CSV and XLSX parsing | Not started | Pending |
+| 2.4 Mapping and validation | Not started | Pending |
+| 2.5 Filament workflow | Not started | Pending |
+| 2.6 Integration and security verification | Not started | Pending |
+
+## 2.1 · Data source domain and management
+
+- **Scope and dependencies.** Tenant-scoped source creation, settings, listing, archive and restore, with a customer Filament resource. Reuses Phase 1 permissions and audit.
+- **Deliverables and database.** Add the Data Sources module, the `data_sources` migration, a source factory, audit actions, and application tests. Use tenant and normalized name keys, constrained classifications, nullable defaults, and archival metadata.
+- **Invariants.** A stable source belongs to one organization. Renames preserve identity. Defaults never force single-currency behavior. Archive preserves sources and blocks future preparation under the policy.
+- **Required tests and acceptance.** PostgreSQL tests verify name uniqueness within an organization, independent names across organizations, role denials, scoped lookups, and one audit event per committed archive. Application actions create, rename, and archive synthetic sources and expose scoped history. Record actual changed files and checks here when done.
+- **Exclusions.** File uploads, ingestion screens, provider-specific settings and external connectors. The approved 2.1 brief brings the customer data source resource into this assignment.
+
+### Phase 2.1 implementation log
+
+- Baseline inspected at `5b81727`. The Phase 2.0 documentation and `AGENTS.md` recovery guidance were already uncommitted. The existing Compose services are healthy and the local Laravel health endpoint returned HTTP 200. No development data was reset.
+- Database and domain checkpoint. Added the additive `create_data_sources_table` migration, `DataSource` model, classification and status enums, and `DataSourceFactory`. PHP lint passed. The local PostgreSQL migration applied as batch 2 and all five existing migrations remain applied. Direct constraint coverage will run with the focused suite.
+- Application operations checkpoint. Added `ManageDataSources` and four allowlisted `AuditAction` cases. Writes use the existing membership recheck and an organization-then-source lock order. Repeated archive or restore requests leave the existing state and audit history intact. Integrated operation and audit tests are pending.
+- Authorization checkpoint. Added `DataSourcePolicy`, `DataSourceQuery`, policy registration, and persistent customer tenant middleware for requests and Livewire. PHP lint and the existing customer route listing passed. Role and route denial checks will run with the resource and focused suite.
+- Customer resource checkpoint. Added `DataSourceResource` and four Filament pages for listing, creating, viewing, and editing. Added classification and status filters, search, archive and restore actions, and form-aware validation feedback. Artisan registered all four customer routes. Browser and role verification are pending.
+- Automated verification checkpoint. `tests/Feature/DataSourcesTest.php` passed 10 tests and 81 assertions against `reconciliation_test`, including database checks, cross-tenant access, role restrictions, and audit rollback. The complete suite passed 34 tests and 261 assertions. Pint and Larastan passed. The browser check is still in progress.
+- Browser recovery checkpoint. Livewire replays persistent middleware before component actions run, so the initial middleware scope ended too early for the source form. The resource now uses `CustomerAccess` around each policy check, query and action. Repeating browser and suite verification for this change.
+- Final verification. Chrome passed owner creation, invalid-timezone feedback, details, administrator editing, search, both filters, archived read access, refusal to edit an archived source, and restoration. Chrome verified viewer read-only access and denied access from the foreign organization and platform accounts. The added Livewire regression case passed, bringing the focused suite to 11 tests and 91 assertions and the full suite to 35 tests and 271 assertions. Pint and Larastan passed. All four customer routes are registered. Browser writes used synthetic data on the preserved local development database.
+- The implementation and approved product policy are reflected in `docs/INGESTION.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN.md`, `docs/DECISIONS.md`, and `docs/ROADMAP.md`. External ID reliability remains deferred until a mapping can bind it to a column. Phase 2.1 has no outstanding acceptance blocker. Phase 2.2 awaits authorization.
+
+## 2.2 · Private files and batch lifecycle
+
+- **Scope and dependencies.** Register a bounded file for an active source. Add private downloads, the initial batch lifecycle, durable queue scheduling and recovery, cancellation and scoped idempotency. Depends on 2.1 and approved duplicate, storage and download policies.
+- **Deliverables and database.** Add the Ingestion module, `import_batches` with immutable file metadata, stage, attempt and lease fields, private storage actions, and audit entries. Set up after-commit dispatch and a bounded recovery command or scheduler task. Use a test worker callback to verify the scheduling and fencing contract before parser jobs exist.
+- **Invariants.** A verified upload has one private object and a scoped exact-file identity. State transitions and audits agree. A rolled-back registration or stale claim cannot publish a batch result. An active claim cannot survive explicit cancellation.
+- **Required tests and acceptance.** Verify that different sources can register equal bytes, racing identical uploads within a source converge, foreign downloads fail, storage failure leaves no registered evidence, and a pending operation requeues after a dispatch gap. Demonstrate exhausted retries, cancellation and explicit resume. Use the actual dedicated PostgreSQL database for constraint tests.
+- **Exclusions.** Worksheet extraction, row persistence, mapping, validation logic, and customer panel screens.
+
+## 2.3 · CSV and XLSX parsing
+
+- **Scope and dependencies.** Inspect and parse bounded CSV and a selected XLSX sheet, including lexical precision and reproducible source positions. Depends on 2.2, representative files, and approved initial parser limits and supported formats.
+- **Deliverables and database.** Add bounded parser adapters, inspection and parse jobs, `import_rows`, and the batch evidence and publication fields. Add a parser compatibility note for the chosen runtime. Use authorized fixture data.
+- **Invariants.** Preserve original bytes and positions, exact numeric text, and immutable published rows. Only successful parses publish. Redelivery cannot duplicate rows. Unsupported structure and resource limits produce safe failure codes.
+- **Required tests and acceptance.** Verify CSV quotes including multiline cells, BOM, encoding errors, ambiguous delimiter, duplicates and gaps in headers, and malformed framing. Verify sheet selection, sparse cells, stored decimal text, leading-zero identifiers, date system metadata, formula markers and invalid XLSX structure. Test archive and record limits, bounded staging, and worker interruption. Available fixtures publish inspectable source rows with stable provenance.
+- **Checkpoints within 2.3.** Record verified CSV parsing and publication first, then verify the XLSX lexical reader and the full parser failure and recovery cases. Record both before closing the assignment.
+- **Exclusions.** Mapped row validation and transaction creation. Avoid reader expansion beyond the supported workbook subset.
+
+## 2.4 · Column mapping and validation
+
+- **Scope and dependencies.** Manage source-specific templates and immutable versions. Provide inline mapping, previews and full validation, diagnostics, and explicit batch preparation. Depends on 2.3 and approval of the mapping contract, error policy and Phase 3 boundary.
+- **Deliverables and database.** Add `mapping_templates`, `mapping_versions`, `import_validations`, and `import_validation_errors`. Add the batch's current validation reference and confirmation metadata. Add actions, stable diagnostic codes, and fixtures covering both file formats.
+- **Invariants.** Preserve applied mapping/defaults and prior results. Confirmation binds the current complete validation and published evidence. A failed or invalid revision cannot be prepared. Legitimate duplicate-looking rows remain distinct.
+- **Required tests and acceptance.** Verify stale template and column-order changes, currency defaults, amount column modes, date/number/direction policy, formula errors, repeated declared IDs, and retained exact decimal text. Test storage-level cross-tenant references, remap history, scan retries, cancellation and stale confirmation. Confirm a valid mixed-currency fixture, report invalid rows without silent loss, and demonstrate the prepared-input contract without creating transactions.
+- **Exclusions.** Financial normalization, overlap resolution across files, partial preparation, matching, and Filament screens.
+
+## 2.5 · Filament ingestion workflow
+
+- **Scope and dependencies.** Extend the customer source management delivered in 2.1 with the workflow from file upload through preparation and history. Depends on the approved actions and persistence from 2.1–2.4 and the raw-evidence access policy.
+- **Deliverables and database.** Add Customer panel resources and pages, scoped progress and diagnostics, and the authorized download entry point. Reuse tenant-scoped actions and read models. No planned schema changes.
+- **Invariants.** Navigation and server-side authorization agree. The UI shows the exact source position and current validation revision, and names preparation distinctly from financial normalization.
+- **Required tests and acceptance.** Exercise permitted and denied Filament actions with actual roles. Verify organization switching, guessed page or action IDs, escaped previews, a successful CSV or XLSX flow, invalid-row review, and historical mapping display. Direct requests, Livewire actions, and downloads apply the same authorization.
+- **Exclusions.** Platform access to evidence, normalized transaction screens, financial reports, and provider integrations.
+
+## 2.6 · Integration and security verification
+
+- **Scope and dependencies.** Verify the completed Phase 2 workflow and measure operating limits on the target development or pre-production stack. Depends on 2.1–2.5 and representative files and workload expectations.
+- **Deliverables and database.** Add integrated fixtures and required regression tests, then record operational guidance for limits, recovery, error handling and storage cleanup. Start with the schema from the preceding assignments. Any integrity issue found needs its own targeted migration and regression evidence.
+- **Invariants.** Concurrency and delivery failures converge. Evidence remains within its organization and survives archival and retries. The platform surfaces safe metadata and actionable errors.
+- **Required tests and acceptance.** Run the full PostgreSQL-backed Pest suite, static analysis, and customer browser flows. Exercise scoped authorized downloads, tampered tenant and source IDs, invalid archive limits, malformed inputs, replay, worker recovery, and a bounded workload near the proposed limits. Record actual memory, queue latency, database/storage use, and completion and retry times, then approve or adjust operational limits. Capture the results before declaring Phase 2 complete.
+- **Exclusions.** Production deployment, Phase 3 persistence, reconciliation, and commercial functionality.
+
+## Outstanding product decisions
+
+| Resolve before | Decision needed | Proposed default |
+| --- | --- | --- |
+| 2.2 | How should a prepared dataset or selected sheet be corrected? | One canonical batch per source and checksum is approved. Failed work retries in place. Any replacement of prepared data requires an audited correction policy. |
+| 2.2 and 2.5 | Who can inspect full rows and diagnostics? How long are raw files, rows, validation outcomes, and audit events retained? | Original downloads are restricted to Owners and Admins. Automatic evidence deletion is deferred until a formal retention policy exists. |
+| 2.3 | What Excel date inputs and concurrent workloads matter for launch? | UTF-8 CSV and one selected XLSX sheet per workbook and source. Configurable defaults are 25 MiB and 100,000 records. Verify with representative fixtures. |
+| 2.4 | Which date, amount and direction conventions are required? | All-or-nothing, immutable preparation is approved. Use strict formats and explicit currency and direction. |
+| Phase 3 | Which identifiers can be guaranteed unique by each source, and how should overlapping statements or conflicting values be resolved? Which currency codes and precisions are supported? | No deduplication by amount/date alone. Confirm source identity semantics and currency metadata before normalization. |
+
+## Progress log
+
+- Context review completed. Confirmed the available `ManageDataSources`, `ImportFinancialRecords`, and `ViewFinancialRecords` permissions, the explicit job tenant context, and the PostgreSQL transaction and audit patterns. Created this checkpoint. The approved application and pre-existing `AGENTS.md` edit are preserved.
+- Model and lifecycle drafted in `docs/INGESTION.md`. Reviewed the distinction between an immutable upload, a published row, a validation revision, and a retryable worker claim.
+- Parsing, evidence, replay, validation, security, and Phase 3 handoff documented in `docs/INGESTION.md`. Confirmed the PHP stream functions exist on the installed runtime and identified the locked OpenSpout reader's numeric conversion. Parser feasibility and workload tests are assigned to 2.3 and 2.6.
+- Planned all six implementation checkpoints with database changes, verification, exclusions, and decision dependencies. No runtime blocker was encountered for the design assignment. Implementation is gated by architectural approval.
+- Updated `docs/DOMAIN.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, and `docs/ROADMAP.md` to reflect the proposed preparation boundary and implementation sequence. Recorded Phase 1 approval in the roadmap. Final documentation consistency check is pending.
+- Completed the documentation consistency and Git scope checks. `HEAD` remains `5b81727`. The changes for this assignment are limited to the six Phase 2 documents, and the existing `AGENTS.md` edit remains in the working tree. Application tests and benchmarks are pending their implementation checkpoints. Phase 2.0 awaits approval, and 2.1–2.6 remain unstarted.

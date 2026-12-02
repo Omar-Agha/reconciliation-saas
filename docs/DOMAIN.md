@@ -15,8 +15,9 @@
 | Term | Meaning |
 | --- | --- |
 | **Data source** | An organization’s configured origin of financial records, such as a payment provider statement or an order ledger. |
-| **Import batch** | A traceable attempt to process a supplied file for one source using a captured mapping and normalization configuration. |
+| **Import batch** | A traceable upload for one source that can be parsed, validated, and confirmed with a captured interpretation. Worker retries belong to this same batch. |
 | **Source row** | Original row values and their location in the uploaded file, including the sheet or record position where applicable. |
+| **Prepared input** | Published source rows and the exact mapping and validation revision the operator confirmed. This is the Ingestion handoff to Transactions. |
 | **Normalized transaction** | A typed financial record derived from source evidence, with original values still available through its provenance. |
 | **Rule version** | An immutable set of matching conditions, strategy priorities, and confirmation criteria. |
 | **Reconciliation run** | An execution of a rule snapshot against a defined scope of eligible transactions in selected sources. |
@@ -34,8 +35,9 @@ These entities and relationships guide phase planning. Their schema, naming, and
 | Entity or value | Ownership and key relationships |
 | --- | --- |
 | `Organization` and `Membership` | Tenancy owns organization membership and each user’s role in that organization. |
-| `DataSource` | Belongs to one organization and describes the origin and interpretation of its records. |
-| `ImportBatch` and `SourceRow` | Ingestion records file identity, storage reference, file and sheet or row provenance, mapping snapshot, validation outcomes, and processing state for a source. |
+| `DataSource` | Implemented organization-owned source identity. Includes classification, optional account label, currency and timezone defaults, and an active or archived state. The same source can contain multiple currencies. Archival preserves its identity and history. |
+| `ImportBatch` and `ImportRow` | Ingestion proposes one batch per source and exact file hash, with private file metadata, published source rows, parser profile, and a frozen validation at confirmation. |
+| `MappingTemplate`, `MappingVersion`, and `ImportValidation` | Ingestion proposes source-specific reusable templates with immutable versions. Each validation pins its mapping or inline snapshot, effective defaults, diagnostics, and decision summary. |
 | `Transaction` and `Money` | Transactions owns normalized records. Each record links to its source and row and may carry an external identity, match reference, effective date or timestamp, signed amount, and currency. `Money` carries exact amount and currency metadata. |
 | `RuleVersion` and `ReconciliationRun` | Reconciliation owns immutable rule versions and runs tied to an organization, source selection, captured inputs, and execution outcomes. |
 | `MatchGroup`, `Allocation`, and `ReconciliationDecision` | Reconciliation owns proposed relationships, confirmed portions of participating records, and confirmation, rejection, or reversal history. |
@@ -52,8 +54,9 @@ These entities and relationships guide phase planning. Their schema, naming, and
 ### Provenance and repeat processing
 
 - Keep original files in private storage and retain source row values and positions, the mapping and normalization versions, and the link from each accepted record to its evidence. Record rejected rows with structured errors visible to authorized users. Keep row values out of general application logs.
-- Record a content hash scoped to the organization and source for repeated-file detection. Reuse an import’s durable identity across retries and protect record creation with database uniqueness where a stable identity is established. An identical file received under a different mapping requires an explicit correction or reprocessing workflow with a recorded relationship to the original batch.
-- Prefer a stable external transaction identity when the source guarantees it is unique within its documented scope. Otherwise use replay-safe row identity and treat possible duplicates across distinct files as review cases until the source has an approved duplicate policy. Equal amounts, dates, and references can describe distinct transactions.
+- Propose one canonical batch per exact file hash in organization and source scope. A remap before preparation creates a new validation revision on the existing evidence. A correction after preparation requires an approved replacement policy with a recorded relationship to the original.
+- Keep each source row by position through Phase 2 and preserve ambiguous duplicates for review. In Phase 3, prefer a stable external transaction identity when its source contract guarantees uniqueness. Otherwise use replay-safe source row identity, with separate review for possible overlap. Equal amounts, dates, and references can describe distinct transactions.
+- Phase 2 passes validated decimal text, source positions and explicit date, currency and direction semantics with the captured mapping. Phase 3 applies supported currency scales, range checks and financial transaction identity. See [Ingestion design](INGESTION.md) for the proposed contract.
 
 ### Matching and historical evidence
 
@@ -72,7 +75,7 @@ These entities and relationships guide phase planning. Their schema, naming, and
 
 - Which currencies and maximum amounts belong in the initial supported set, and which metadata source provides minor-unit scales?
 - Which sign, date, and timezone mappings are required by the first real customer files? Which formats represent separate gross, net, and fee values?
-- What external keys are dependable per source? How should operators correct a mapping, reprocess an identical file, and supersede a normalized record with existing allocations?
+- What external keys are dependable per source? How should operators correct a prepared dataset or supersede a normalized record with existing allocations? See the [Phase 2 approval questions](PHASE-2-STATUS.md#outstanding-product-decisions).
 - What evidence should be retained for candidate selection, historical replay, and rejected rows, and what retention periods govern raw uploads, normalized records, and audit history?
 - Which tenant roles can confirm, reverse, or resolve financial decisions? Which actions require a second reviewer?
 - Which partial or grouped cases enter the first release after deterministic one-to-one matching? How should zero-value, refund, and settlement records participate?

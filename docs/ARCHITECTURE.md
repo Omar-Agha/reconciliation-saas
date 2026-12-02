@@ -1,6 +1,6 @@
 # Architecture
 
-The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. The module ownership table describes the remaining planned boundaries.
+The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. Phase 2.1 adds Data Sources and its tenant-scoped customer resource.
 
 ## Technology stack
 
@@ -52,8 +52,8 @@ Platform authority comes from an explicit user flag set by `platform:grant-admin
 | Identity and Access | User accounts, authentication, account lifecycle, and platform permissions. | Supplies authenticated identities to Tenancy and explicit platform permissions to administrative entry points. |
 | Tenancy | Organizations, invitations, membership lifecycle, tenant roles, and organization context. | Associates Identity and Access users with organizations and supplies tenant authorization to customer operations. |
 | Data Sources | Organization-owned source definitions and source configuration. | Supplies scoped source metadata to Ingestion and Reconciliation. |
-| Ingestion | Private source files, import batches, column mappings and templates, raw records, validation outcomes, and import processing. | Uses Data Sources and creates normalized records through Transactions. |
-| Transactions | Normalized financial transactions, exact monetary representation, transaction identities, and applicable source relationships. | Exposes scoped financial records to Reconciliation and Reporting. Normalized records retain links to their Ingestion provenance. |
+| Ingestion | Private source files, import batches, column mappings and templates, raw records, validation outcomes, and preparation. | Uses scoped Data Sources metadata and exposes prepared input to Transactions beginning in Phase 3. |
+| Transactions | Normalized financial transactions, exact monetary representation, transaction identities, and applicable source relationships. | Consumes prepared Ingestion input, retains row provenance, and exposes scoped financial records to Reconciliation and Reporting. |
 | Reconciliation | Rule versions, runs, candidate selection, matching strategies, match groups, allocations, and reversal of decisions. | Reads Transactions and Data Sources. Exposes decisions to Exceptions, Reporting, and Audit. |
 | Exceptions | Review items, classifications, investigation notes, and resolution workflow. | Reads reconciliation outcomes and calls authorized Reconciliation actions for financial decisions. |
 | Reporting | Tenant-scoped report generation, export formatting, and report access. | Reads authorized transaction, reconciliation, and exception results. |
@@ -64,7 +64,7 @@ Reconciliation uses normalized transactions and explicit rules as inputs. Matchi
 
 ## Repository layout
 
-The following paths describe implemented and future ownership. `app/Modules/` currently contains `IdentityAccess`, `Tenancy`, and `Audit`.
+The following paths describe implemented and future ownership. `app/Modules/` currently contains `IdentityAccess`, `Tenancy`, `Audit`, and `DataSources`.
 
 | Path | Contents |
 | --- | --- |
@@ -76,6 +76,14 @@ The following paths describe implemented and future ownership. `app/Modules/` cu
 | `tests/Feature/`, `tests/Unit/` | Tests grouped by module or entry point. Production database constraints and concurrency behavior are tested on PostgreSQL. |
 
 Use focused, typed actions for workflows and value objects for domain concepts with validation or arithmetic. Use backed PHP enums for stable states and protect state transitions in the owning module. Use Eloquent where it fits. Encapsulate repeated queries or business rules when doing so preserves a meaningful boundary. Use database transactions and constraints where consistency depends on multiple records or concurrent execution.
+
+## Proposed Phase 2 ingestion boundary
+
+Phase 2.0 proposes a Data Sources module for persistent source identity and defaults and an Ingestion module for private file evidence, exact-file identity, parsing, versioned mappings, and preparation. An import batch owns its evidence and workflow state. A source-specific template owns its immutable versions. Completed validation and preparation preserve their exact provenance. Phase 3 owns exact monetary conversion, financial transaction identity, and materialization.
+
+Filament will delegate to tenant-scoped application actions using the existing memberships and permission enum. Uploads and downloads use private Laravel storage. Redis/Horizon carries identifier-only jobs with explicit worker tenant context. PostgreSQL retains the lifecycle, bounded processing checkpoints, and fenced claims used to recover after missed dispatch or worker failure. See the [Ingestion design](INGESTION.md) and [implementation checkpoints](PHASE-2-STATUS.md).
+
+Phase 2.1 registers `DataSourceResource` at `/app/{tenant}/data-sources`. `CustomerAccess` establishes tenant context around the resource's policy checks, queries, and actions, including on Livewire requests. `DataSourceQuery` scopes list and detail queries. `ManageDataSources` checks membership and role again under the organization lock and locks the current row for updates, archive, or restore. Audit events commit in the same transaction. The schema provides `(organization_id, id)` as the future ingestion foreign-key target.
 
 ## Tenancy and access
 

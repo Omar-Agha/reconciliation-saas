@@ -6,7 +6,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 1 — Project foundation, architecture, authentication, and tenancy
 
-**Status — Complete and ready for architectural review.** Verification used PostgreSQL 18.7 and included 24 passing Pest tests, the frontend production build, formatting and static analysis, and Chrome workflows against both Filament panels and the running queue. See [the Phase 1 verification record](PHASE-1-STATUS.md).
+**Status — Complete and architecturally approved.** The verified application baseline is `5b81727`. Verification used PostgreSQL 18.7 and included 24 passing Pest tests, the frontend production build, formatting and static analysis, and Chrome workflows against both Filament panels and the running queue. See [the Phase 1 verification record](PHASE-1-STATUS.md).
 
 - Record compatible stable dependency versions and local setup commands after architecture approval. The Laravel application boots with PostgreSQL and Redis and exposes an Inertia entry point and two dedicated Filament panels.
 - A user can register, authenticate, create an organization, and select among organizations with active memberships. The database enforces valid and unique user–organization memberships. Tests demonstrate different roles for the same user in two organizations.
@@ -17,13 +17,15 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 2 — Data sources, file ingestion, and column mapping
 
+**Status — Phase 2.0 design approved and Phase 2.1 verified.** Organization-owned source management is available in the customer panel. Phase 2.2 awaits authorization. The [Ingestion design](INGESTION.md) defines the domain and state transitions, and the [Phase 2 status record](PHASE-2-STATUS.md) tracks all six implementation assignments.
+
 - An authorized member can configure a data source, upload supported CSV and Excel (.xlsx) files, preview rows, and select or reuse a column mapping. Batch history shows processing status and errors with actionable row references.
 - Upload validation rejects unsupported, malformed, or oversized inputs according to documented limits. The parser treats formulas as untrusted input and reports unsupported mapped cells with row references. Source files are stored privately and verified tenant authorization is required to retrieve them.
-- Queued ingestion processes representative files within documented size limits with bounded memory. A retry or repeated submission within the approved import identity scope cannot commit duplicate accepted rows. Original file and row provenance remains available for Phase 3 normalization.
+- Queued ingestion processes representative files within documented size limits with bounded memory. A retry or repeated submission within the approved identity scope cannot duplicate published source rows. An authorized confirmation binds the exact completed validation and prepares an immutable dataset with original file and row provenance for Phase 3.
 
 ## Phase 3 — Financial transaction domain and normalization
 
-- Accepted rows normalize into exact monetary amounts with explicit currency, date and source identity, and a traceable link to the original row. CSV and Excel fixtures cover multiple currency precisions, invalid precision, invalid dates, and range boundaries.
+- Prepared input normalizes into exact monetary amounts with explicit currency, date and source identity, and a traceable link to the original row and confirmed validation. CSV and Excel fixtures cover multiple currency precisions, invalid precision, invalid dates, and range boundaries.
 - Validation and duplicate outcomes are visible in import results. Retrying normalization cannot duplicate transactions, and independently valid rows with identical economic fields are handled using the approved source identity policy.
 - Tenant-scoped transaction views show normalized values and authorized access to original evidence. Database and application tests reject cross-organization references and unauthorized reads.
 

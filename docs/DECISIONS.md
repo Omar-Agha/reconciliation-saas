@@ -2,7 +2,7 @@
 
 ## Decision status
 
-Requirements come from the project brief. Phase 0 architecture was approved for Phase 1 subject to the identity and tenancy decisions recorded below. Resolve each open question before the phase that depends on it.
+Requirements come from the project brief. Phase 1 was architecturally approved at application baseline `5b81727`. Phase 2.0 was architecturally approved subject to the product decisions in D015. Resolve each open question before the assignment that depends on it.
 
 ## D001 · Modular monolith and business ownership
 
@@ -38,7 +38,7 @@ Requirements come from the project brief. Phase 0 architecture was approved for 
 
 **Status** — Exact currency-aware arithmetic and original evidence preservation required. Representation and storage details proposed.
 
-**Decision** — Represent source amounts as signed integer minor units with an explicit currency and a stable scale for the imported value. Preserve source files, source rows, mapping versions, and normalized values with traceable links. Validate range and scale at the normalization boundary. Reject excess precision in the MVP and require an explicit policy for any future rounding or conversion.
+**Decision** — Represent normalized amounts as signed integer minor units with an explicit currency and a stable scale for the imported value. Preserve source files, source rows, mapping versions, and normalized values with traceable links. Carry exact decimal text through ingestion. Validate range and scale at the normalization boundary. Reject excess precision in the MVP and require an explicit policy for any future rounding or conversion.
 
 **Rationale** — Stable normalization and exact arithmetic support comparisons and auditability across imports and runs. Stored evidence lets operators review original values when source interpretations are disputed.
 
@@ -48,7 +48,7 @@ Requirements come from the project brief. Phase 0 architecture was approved for 
 
 **Status** — CSV and Excel support, duplicate protection, and idempotent jobs required. Accepted formats and identity rules proposed.
 
-**Decision** — Start with CSV and `.xlsx` and persist import batches, mapping versions, and row outcomes. Separate exact file replay, source-record deduplication, and job retry identity. Design durable operation keys and uniqueness constraints around those different scopes. Quarantine or flag suspected duplicates when evidence is insufficient to identify a repeated transaction. Keep durable workflow state in PostgreSQL and use Redis and Horizon for job delivery and operations. Make committed work eligible for recovery when dispatch or processing is interrupted.
+**Decision** — Start with CSV and `.xlsx` and persist import batches, mapping versions, and row outcomes. Separate exact file replay, source-record deduplication, and job retry identity. Preserve the source rows behind duplicate candidates. Keep durable workflow state in PostgreSQL and use Redis and Horizon for job delivery and operations. D011–D014 spell out the proposed Phase 2 boundaries.
 
 **Rationale** — A repeated upload, a repeated job attempt, and distinct transactions with the same visible attributes have different failure modes. Separating them preserves valid transactions and makes retries predictable.
 
@@ -106,13 +106,66 @@ Requirements come from the project brief. Phase 0 architecture was approved for 
 
 **Alternatives considered** — A database queue would require its own job store and would leave Redis-backed Horizon without those jobs. A full application container adds local image and volume management alongside the existing native development workflow.
 
+## D011 · Persistent sources and canonical upload evidence
+
+**Status** — Proposed in Phase 2.0.
+
+**Decision** — Model the source account separately from file transport. Scope one canonical upload batch to organization, source, and SHA-256, with one selected dataset and private object metadata held on the batch. Keep original bytes and immutable published rows. Archive source and template records without deleting their evidence.
+
+**Rationale** — Source history survives rename, archive, or a future change in transport. Scoping exact-file identity distinguishes independent sources. A single upload object per batch avoids a separate file lifecycle while the product accepts one dataset from the file.
+
+**Alternatives considered** — A separate file entity allows several batches per object but introduces independent reference and retention rules. A broader uniqueness scope would merge uploads with different source provenance. Independent identical imports and additional sheet selections from the same workbook and source remain outside the approved MVP.
+
+## D012 · Durable revisions for queued ingestion
+
+**Status** — Proposed in Phase 2.0.
+
+**Decision** — Persist inspection, parsing, and validation operation identity and claim state on the batch, pin configuration per stage, and use fenced writes and bounded staged publication. Use a validation record for each mapping revision. Dispatch after commit and recover eligible pending work from PostgreSQL.
+
+**Rationale** — Inspection, parsing, and validation have different inputs and safe restart boundaries. Persisted state survives duplicate delivery, missed enqueue, cancellations, and delayed workers. Validation history remains available without an independent generic attempt ledger.
+
+**Alternatives considered** — A dedicated outbox or attempt ledger supports broader event and retry history at higher storage and operational cost. Redis-only coordination cannot establish the PostgreSQL evidence and confirmation invariants.
+
+## D013 · Lossless and bounded file readers
+
+**Status** — Proposed in Phase 2.0. Feasibility and operating limits await 2.3 and 2.6 verification.
+
+**Decision** — Use bounded native PHP CSV reading and evaluate a read-only XLSX adapter on the PHP 8.4.1+ baseline. Require exact stored numeric text, stable row and cell positions, inert formula metadata, and enforceable stream and archive limits. Start with UTF-8 CSV and one eligible `.xlsx` worksheet per batch.
+
+**Rationale** — Exact numeric text preserves what the file supplied. A narrow parser contract supports bounded worker cost and verifiable provenance. The existing OpenSpout reader converts worksheet numeric values through floating point.
+
+**Alternatives considered** — The locked OpenSpout dependency reduces installation needs if a supported lexical-value path can be verified. A full spreadsheet library offers more format coverage, with additional dependency and resource evaluation needed. See [Parsing and inspection](INGESTION.md#parsing-and-inspection) for references and provisional limits.
+
+## D014 · Immutable mapping and preparation boundary
+
+**Status** — Proposed in Phase 2.0.
+
+**Decision** — Store reusable mappings as source-specific immutable versions. Record the saved version or inline snapshot plus resolved settings in each validation revision. Begin with all-or-nothing preparation of the latest successfully validated revision, and pass immutable provenance and validated exact input to Phase 3.
+
+**Rationale** — Templates and defaults can evolve while earlier interpretations remain reproducible. Confirmation is one auditable action with an unambiguous set of rows. Transaction normalization keeps its own currency, identity, correction, and posting rules.
+
+**Alternatives considered** — Partial preparation can reduce rework after a small number of row errors, but requires explicit exclusion review, a frozen included set and retry rules. Duplicating mapped values for every row simplifies reading but adds sensitive copies and retention surface. Implemented Phase 3 evaluators must consume prepared evidence reproducibly.
+
+## D015 · Approved Phase 2 MVP decisions
+
+**Status** — Approved with the Phase 2.1 brief. Source decisions are implemented in 2.1. File and preparation decisions govern later assignments.
+
+- Organization-owned sources identify an account or system independently of ingestion transport. A source can carry multiple currencies. The default currency is optional and applies only when deliberately selected as a mapping default.
+- Archival preserves source identity and historical evidence. The MVP excludes hard deletion. Phase 2.1 supports restoring an archived source with the same ID and name reservation.
+- Identical uploads in the same organization and source resolve to one canonical batch. Failed imports retry that batch. Independent identical imports are outside the MVP. XLSX supports one selected worksheet per workbook and source.
+- Prepared imports are immutable. The MVP prepares entire valid datasets and excludes partial preparation.
+- Original file downloads require an organization Owner or Admin. Automatic financial evidence deletion is deferred pending a formal retention policy.
+- Introduce configurable ingestion limits with defaults of 25 MiB and 100,000 records. Initial formats are UTF-8 CSV and XLSX.
+
+**Phase 2.1 implementation choices** — Preserve the approved seven classifications and support optional account label, currency and IANA timezone. Currency validation checks three-letter syntax. Phase 3 owns the supported currency set. External identifier reliability will be modeled when a mapping can bind it to a specific field. Source management is delivered in the customer panel in 2.1 as required by the implementation brief.
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
 | --- | --- | --- |
 | Phase 9 | Which PostgreSQL deployment roles own migrations, application traffic, and operational work? Do deployment needs justify row-level security? | Local Compose uses an isolated development owner. Production needs explicit database grants and retention controls. |
-| Phase 2 | Which source identifiers are stable, and how should overlapping statements, exact reuploads, and remapping a previously uploaded file behave? | Determines deduplication, correction, and safe retry semantics. |
-| Phase 2 | Which file, row, retention, and access limits apply at launch? What customer deletion and evidence retention policies apply? | Affects parser selection, job sizing, private storage, and customer operations. |
+| Phase 2 | Which source, replay, correction, raw evidence access, retention and input policies should be approved? | Resolve at the checkpoints in [Phase 2 status](PHASE-2-STATUS.md#outstanding-product-decisions). |
+| Phase 3 | Which source identifiers are stable, and how should overlapping exports or conflicting source values be resolved? | Determines transaction uniqueness, duplicate adjudication, and replay semantics. |
 | Phase 3 | Which currencies, scales, date formats, time zones, and sign conventions are supported initially? How are rejected values corrected while preserving original evidence? | Determines normalization, range validation, and exact comparison behavior. |
 | Phase 4 | What run scope, reference normalization, input evidence, and overlap policy are needed to reproduce results? Can a run resume after committing individual decisions, or must the entire run commit as a unit? | Determines candidate boundaries, recovery and concurrency semantics, storage cost, and reproducibility. |
 | Phase 5 | Who can confirm or reverse a manual match, and which actions require a second approver? | Determines permissions, state changes, and audit detail. |
