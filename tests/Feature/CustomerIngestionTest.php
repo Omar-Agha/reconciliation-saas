@@ -12,6 +12,7 @@ use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\Models\AuditEvent;
 use App\Modules\DataSources\Actions\ManageDataSources;
 use App\Modules\DataSources\Models\DataSource;
+use App\Modules\Ingestion\Actions\ImportWorkLease;
 use App\Modules\Ingestion\Actions\ManageMappingTemplates;
 use App\Modules\Ingestion\Actions\UploadImportBatch;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
@@ -19,14 +20,17 @@ use App\Modules\Ingestion\Jobs\ParseImportBatch;
 use App\Modules\Ingestion\Jobs\ValidateImportBatch;
 use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Models\MappingVersion;
+use App\Modules\Ingestion\Queries\ImportPreviewQuery;
 use App\Modules\Ingestion\Queries\IngestionOverviewQuery;
 use App\Modules\Ingestion\Storage\PruneTemporaryUploads;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use App\Modules\Tenancy\TenantContext;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\Fixtures\Ingestion\PublishedImport;
@@ -352,4 +356,112 @@ it('keeps abandoned temporary upload cleanup outside the evidence disk', functio
     $temporary->assertMissing('uploads/1/old.csv');
     $temporary->assertExists('uploads/2/recent.csv');
     Storage::disk('ingestion')->assertExists('uploads/1/old.csv');
+});
+
+it('shows bounded mapped samples with grouped evaluator diagnostics and optional empty values', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $admin = User::factory()->create();
+    $analyst = User::factory()->create();
+    addTestMember($source->organization, $admin, OrganizationRole::Admin);
+    addTestMember($source->organization, $analyst, OrganizationRole::Analyst);
+    $batch = PublishedImport::create($owner, $source, "date,amount,currency,id\nwrong,invalid,USD,0001\n2026-12-03,invalid,USD,\n2026-12-03,12.3400,USD\n"
+        .str_repeat("2026-12-03,50.00,USD,\n", 3));
+    $configuration = MappingInputs::configuration(exampleMappingState(['external_id' => 4]));
+    $previewFor = fn (User $actor) => app(TenantContext::class)->runForMember($actor, $source->organization_id,
+        fn () => app(ImportPreviewQuery::class)->mapped($actor, $batch->id, $configuration));
+
+    foreach ([$owner, $admin] as $actor) {
+        $preview = $previewFor($actor);
+        expect($preview['rows'])->toHaveCount(5)
+            ->and(array_column($preview['rows'], 'errors'))->toBe([2, 1, 0, 0, 0])
+            ->and(array_column($preview['rows'], 'warnings'))->toBe([0, 0, 1, 0, 0])
+            ->and($preview['rows'][1]['missing'])->toBe([])
+            ->and($preview['rows'][2]['missing'])->toBe(['external_id']);
+        expect(view('filament.customer.ingestion.mapped-preview', compact('preview'))->render())->toContain(
+            'Mapped sample', 'Valid sample rows', '12.3400', '0001', 'Empty', 'Source rows 2, 3', 'Source row 2',
+            'The amount does not match the configured decimal or sign rules.',
+            'The value does not specify a valid, unambiguous date or time in the selected format.',
+            'Check the amount column, separators, and amount convention against the export.',
+            'This row has a different positional width from the header.',
+        );
+    }
+
+    expect(fn () => $previewFor($analyst))->toThrow(AuthorizationException::class);
+    expect($batch->refresh()->current_validation_id)->toBeNull();
+});
+
+it('switches amount conventions on the shared form and publishes only the relevant settings', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, "date,amount,currency,direction,debit,credit\n2026-12-03,150.25,USD,CRE,,150.25\n");
+    $manager = app(ManageMappingTemplates::class);
+    $template = app(TenantContext::class)->runForMember($owner, $source->organization_id,
+        fn () => $manager->create($owner, $source->id, 'Shared amount conventions'));
+    ingestionPanelActor($owner, $source);
+    $path = 'mountedActions.0.data.';
+    Livewire::test(ViewMappingTemplate::class, ['record' => $template->id])->mountAction('publishVersion')
+        ->set($path.'batch', (string) $batch->id)
+        ->assertSet($path.'settings.amount_mode', 'signed')
+        ->set($path.'settings.positive_direction', 'debit')
+        ->set($path.'settings.amount_mode', 'unsigned')
+        ->assertSet($path.'settings.positive_direction', null)
+        ->assertSet($path.'settings.amount_mode', 'unsigned')
+        ->set($path.'bindings.direction', '4')
+        ->set($path.'settings.debit_code', 'OUT')
+        ->set($path.'settings.credit_code', 'IN')
+        ->set($path.'settings.amount_mode', 'paired')
+        ->assertSet($path.'bindings.direction', null)
+        ->assertSet($path.'settings.debit_code', null)
+        ->assertSet($path.'settings.credit_code', null)
+        ->assertSet($path.'settings.amount_mode', 'paired')
+        ->set($path.'bindings.transaction_date', '1')
+        ->set($path.'bindings.currency', '3')
+        ->set($path.'bindings.debit', '5')
+        ->set($path.'bindings.credit', '6')
+        ->set($path.'settings.pair_policy', 'one_populated')
+        ->callMountedAction()->assertHasNoFormErrors();
+    $version = MappingVersion::query()->sole();
+    expect($version->configuration['bindings'])->toEqual(['transaction_date' => 1, 'currency' => 3, 'debit' => 5, 'credit' => 6])
+        ->and($version->configuration['settings'])->not->toHaveKeys(['positive_direction', 'debit_code', 'credit_code']);
+
+    $unsigned = exampleMappingState(['direction' => 4]);
+    $unsigned['settings']['amount_mode'] = 'unsigned';
+    $unsigned['settings']['debit_code'] = 'DEB';
+    $unsigned['settings']['credit_code'] = 'CRE';
+    unset($unsigned['settings']['positive_direction']);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: $unsigned)->assertHasNoFormErrors();
+    runCustomerStage($batch, 'validate');
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Ready);
+});
+
+it('displays historical positional labels from the original header only to evidence roles', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $viewer = User::factory()->create();
+    addTestMember($source->organization, $viewer, OrganizationRole::Viewer);
+    $batch = PublishedImport::create($owner, $source, "fixture heading,fixture heading,,reference\n2026-12-03,12.34,USD,ORDER-1\n");
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: exampleMappingState());
+    runCustomerStage($batch, 'validate');
+    $path = '/app/'.$source->organization_id.'/imports/'.$batch->id.'/validation/'.$batch->refresh()->current_validation_id;
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: exampleMappingState(['reference' => 4]));
+    runCustomerStage($batch, 'validate');
+    $this->get($path)->assertOk()->assertSee('Historical validation')
+        ->assertSee('Column 1 · fixture heading')->assertSee('Column 2 · fixture heading')->assertSee('Column 3 · Empty header')
+        ->assertSee('Signed amount')->assertSee('Credit')->assertDontSee('Column 4 · reference');
+    $this->actingAs($viewer)->get($path)->assertOk()->assertSee('Column 1')->assertDontSee('fixture heading');
+});
+
+it('shows persisted processing feedback without transitioning delayed work', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = app(UploadImportBatch::class)->execute($owner, $source->organization_id, $source->id,
+        UploadedFile::fake()->createWithContent('processing.csv', UI_LEDGER))->batch;
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('parser', data: ['delimiter' => ',', 'header' => 1]);
+    $path = '/app/'.$source->organization_id.'/imports/'.$batch->id;
+    $this->get($path)->assertOk()->assertSee('Awaiting a worker')->assertSee('Refresh status');
+    $batch->refresh();
+    ImportWorkLease::claim($batch, (string) Str::uuid());
+    $this->get($path)->assertOk()->assertSee('Current attempt started')->assertDontSee($batch->parse_attempt_token);
+    $this->travel(4)->minutes();
+    $this->get($path)->assertOk()->assertSee('Waiting for another attempt')->assertSee('Taking longer than expected');
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Parsing);
 });

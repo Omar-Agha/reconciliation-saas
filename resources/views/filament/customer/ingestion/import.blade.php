@@ -3,13 +3,12 @@
     use App\Filament\Customer\Resources\DataSourceResource;
     use App\Filament\Customer\Resources\ImportBatchResource;
     use App\Modules\Ingestion\Enums\ImportBatchStatus as Status;
-    $working = in_array($batch->status, [Status::Parsing, Status::Validating], true);
+    $processing = Display::processing($batch);
     $counts = $batch->currentValidation?->summary;
     $guidance = match ($batch->status) {
         Status::Uploaded => __('Choose the parser settings to publish the source rows.'),
-        Status::Parsing => __('Parsing is queued or running in the background. You can leave this page and return later.'),
+        Status::Parsing, Status::Validating => __('You can leave this page and return later. It refreshes automatically while processing is pending.'),
         Status::AwaitingMapping => $counts && $counts['blocking_errors'] ? __('Review the blocking diagnostics, correct the mapping or upload corrected source data, and validate again.') : __('Choose which source positions supply each financial field.'),
-        Status::Validating => __('Validation is queued or running in the background. This page refreshes while work is active.'),
         Status::Ready => __('Review the current successful validation before confirming preparation.'),
         Status::Prepared => __('The source evidence and confirmed validation are preserved for later transaction creation and reconciliation.'),
         Status::Failed => Display::failure($batch->failure_code),
@@ -17,13 +16,31 @@
     };
 @endphp
 <x-filament-panels::page>
-    <div @if($working) wire:poll.5s.visible @endif style="display:grid;gap:1.5rem">
+    <div @if($processing) wire:poll.5s.visible @endif style="display:grid;gap:1.5rem">
         <x-filament::section :heading="__('Import progress')">
             <div role="status" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
-                @if ($working) <x-filament::loading-indicator class="fi-size-sm" /> @endif
                 <x-filament::badge :color="Display::color($batch->status)">{{ Display::status($batch->status) }}</x-filament::badge>
-                <span>{{ $guidance }}</span>
+                @if ($processing)
+                    <strong>{{ $processing['label'] }}</strong>
+                    @if ($processing['time']) <span>{{ $processing['timeLabel'] }} · {{ $processing['time'] }}</span> @endif
+                @elseif ($batch->currentValidation?->completed_at)
+                    <span>{{ __('Validation completed') }} · {{ $batch->currentValidation->completed_at->format('Y-m-d H:i T') }}</span>
+                @elseif ($batch->published_revision !== null)
+                    <span>{{ __('Parsing completed') }}</span>
+                @endif
             </div>
+            <p style="margin-top:0.5rem">{{ $guidance }}</p>
+            @if ($processing)
+                @if ($processing['delayed'])
+                    <p style="margin-top:0.5rem"><strong>{{ __('Taking longer than expected') }}</strong> {{ __('The import is still pending. Refresh to check for an update, or contact support if it stays here.') }}</p>
+                @endif
+                <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-top:0.75rem">
+                    <x-filament::button color="gray" size="sm" wire:click="$refresh">{{ __('Refresh status') }}</x-filament::button>
+                    @if (ImportBatchResource::can('cancel', $batch))<span>{{ __('Use Cancel import to stop this work and retain the file.') }}</span>@endif
+                </div>
+            @elseif ($batch->status === Status::Failed && $batch->dataSource?->isActive() && ImportBatchResource::can('retry', $batch))
+                <p style="margin-top:0.5rem">{{ __('Use Retry to resume with the saved configuration when the issue is resolved.') }}</p>
+            @endif
             @if (! $batch->dataSource?->isActive() && in_array($batch->status, [Status::Ready, Status::Uploaded, Status::Failed, Status::Cancelled], true))
                 <p style="margin-top:0.75rem">{{ __('Restore the data source before starting, resuming, or confirming this import.') }}</p>
             @endif
@@ -44,7 +61,7 @@
 
         @if ($batch->parser_config)
             <x-filament::section :heading="__('Parsing configuration')" compact>
-                <p>{{ __('Header position :position', ['position' => $batch->parser_config['header']]) }}
+                <p>{{ __('Header row number :position', ['position' => $batch->parser_config['header']]) }}
                     @if (isset($batch->parser_config['delimiter']))
                         · {{ match ($batch->parser_config['delimiter']) { ',' => __('Comma delimiter'), ';' => __('Semicolon delimiter'), default => __('Tab delimiter') } }} · UTF-8
                     @elseif($raw && isset($batch->parser_metadata['worksheet']['name']))

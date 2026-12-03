@@ -11,6 +11,11 @@ use App\Modules\Ingestion\Validation\FinancialRowValidator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * @phpstan-import-type Diagnostic from FinancialRowValidator
+ *
+ * @phpstan-type MappedSample array{fields:list<string>,rows:list<array{position:int,values:array<string,mixed>,missing:list<string>,issues:list<Diagnostic>,errors:int,warnings:int}>}
+ */
 final readonly class ImportPreviewQuery
 {
     public function __construct(private ImportBatchQuery $batches) {}
@@ -26,7 +31,7 @@ final readonly class ImportPreviewQuery
             ->orderBy('source_position')->simplePaginate(10, pageName: 'rows');
     }
 
-    /** @return list<array{position:int,values:array<string,mixed>,errors:int,warnings:int}> */
+    /** @return MappedSample */
     public function mapped(User $actor, int $batchId, array $configuration): array
     {
         $batch = $this->batches->forActor($actor)->findOrFail($batchId);
@@ -36,11 +41,13 @@ final readonly class ImportPreviewQuery
         $mapping = ColumnMapping::make($configuration, $batch);
         $evaluator = new FinancialRowValidator($mapping->bindings, $mapping->effectiveSettings($batch->dataSource()->firstOrFail(), $batch, []));
 
-        return ImportRow::query()->published($batch->organization_id, $batch->id)->orderBy('source_position')->limit(5)->get()
-            ->map(static function (ImportRow $row) use ($evaluator): array {
-                $result = $evaluator->interpret($row->cells);
+        $rows = ImportRow::query()->published($batch->organization_id, $batch->id)->orderBy('source_position')->limit(5)->get()
+            ->map(static function (ImportRow $row) use ($evaluator, $mapping): array {
+                $missing = array_keys(array_diff($mapping->bindings, array_column($row->cells, 'column')));
 
-                return ['position' => $row->source_position, 'values' => $result['values'], 'errors' => $result['errors'], 'warnings' => $result['warnings']];
+                return ['position' => $row->source_position, 'missing' => $missing] + $evaluator->interpret($row->cells);
             })->all();
+
+        return ['fields' => array_keys($mapping->bindings), 'rows' => $rows];
     }
 }

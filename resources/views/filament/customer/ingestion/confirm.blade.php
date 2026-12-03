@@ -10,8 +10,6 @@
         <div><dt>{{ __('Validation revision') }}</dt><dd>{{ $validation->revision }} · {{ Display::outcome($validation->status) }}</dd></div>
         <div><dt>{{ __('Mapping') }}</dt><dd>{{ Display::mappingName($validation) }}</dd></div>
         <div><dt>{{ __('Blocking errors and warnings') }}</dt><dd>{{ $validation->summary['blocking_errors'] ?? '—' }} / {{ $validation->summary['warnings'] ?? '—' }}</dd></div>
-        @foreach (Display::settings($validation->effective_settings) as $label => $value)
-            <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
-        @endforeach
     </dl>
+    @include('filament.customer.ingestion.pinned-mapping')
 </div>

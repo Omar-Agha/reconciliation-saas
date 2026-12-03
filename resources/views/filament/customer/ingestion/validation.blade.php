@@ -29,15 +29,7 @@
         </x-filament::section>
 
         <x-filament::section :heading="__('Pinned mapping and interpretation')" collapsible>
-            @php($configuration = $validation->inline_mapping ?? $validation->mappingVersion?->configuration)
-            <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:0.75rem">
-                @foreach ($configuration['bindings'] ?? [] as $field => $position)
-                    <div><dt>{{ $fields[$field] ?? $field }}</dt><dd>{{ __('Column :position', ['position' => $position]) }}</dd></div>
-                @endforeach
-                @foreach (Display::settings($validation->effective_settings) as $label => $value)
-                    <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
-                @endforeach
-            </dl>
+            @include('filament.customer.ingestion.pinned-mapping')
         </x-filament::section>
 
         @if ($summary)

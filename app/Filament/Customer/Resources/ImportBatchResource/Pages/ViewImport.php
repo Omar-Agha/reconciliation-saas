@@ -39,6 +39,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
+/** @phpstan-import-type MappedSample from ImportPreviewQuery */
 final class ViewImport extends ViewRecord
 {
     protected static string $resource = ImportBatchResource::class;
@@ -52,7 +53,7 @@ final class ViewImport extends ViewRecord
     #[Locked]
     public ?string $mappingRequest = null;
 
-    /** @var list<array{position:int,values:array<string,mixed>,errors:int,warnings:int}> */
+    /** @var MappedSample|array{} */
     protected array $mappedPreview = [];
 
     #[Url(as: 'source')]
@@ -110,8 +111,7 @@ final class ViewImport extends ViewRecord
         return Action::make('parser')->label(__('Configure parser'))->icon(Heroicon::OutlinedAdjustmentsHorizontal)
             ->visible(fn (): bool => $batch->status === ImportBatchStatus::Uploaded && $batch->dataSource?->isActive() === true)
             ->authorize(fn (): bool => ImportBatchResource::can('parse', $batch))
-            ->modalDescription($csv ? __('Select a delimiter for this UTF-8 CSV and enter the logical header record number.')
-                : __('Select a worksheet and enter the worksheet row number of the header.'))
+            ->modalDescription($csv ? __('Choose the delimiter used by this UTF-8 CSV.') : __('Choose which worksheet to import.'))
             ->modalSubmitActionLabel(__('Queue parsing'))
             ->mountUsing(function (Action $action, Schema $schema) use ($batch): void {
                 try {
@@ -135,10 +135,10 @@ final class ViewImport extends ViewRecord
                     : Select::make('worksheet')->label(__('Worksheet'))->required()->options(fn (): array => array_combine(
                         $this->setup['worksheets'] ?? [], $this->setup['worksheets'] ?? [],
                     )),
-                TextInput::make('header')->label(__('Header position'))->numeric()->integer()->minValue(1)->required()
-                    ->helperText(__('The parser supports up to :rows records and :columns columns.', [
-                        'rows' => config('ingestion.parsing.records'), 'columns' => config('ingestion.parsing.columns'),
-                    ])),
+                TextInput::make('header')->label(__('Header row number'))->numeric()->integer()->minValue(1)->required()
+                    ->helperText($csv
+                        ? __('Enter the record containing column names. Transaction extraction starts after it. A quoted value spanning several lines still belongs to one CSV record.')
+                        : __('Enter the worksheet row containing column names. Transaction extraction starts below it. Use the worksheet row number, including any gaps.')),
             ])
             ->action(function (array $data, Action $action) use ($batch, $csv): void {
                 $profile = ['header' => (int) $data['header']] + ($csv ? ['delimiter' => $data['delimiter'] === 'tab' ? "\t" : $data['delimiter']] : ['worksheet' => (string) $data['worksheet']]);
@@ -181,7 +181,7 @@ final class ViewImport extends ViewRecord
         return Action::make('mapping')->label($batch->status === ImportBatchStatus::Ready ? __('Revise mapping') : __('Configure mapping'))
             ->authorize(fn (): bool => ImportBatchResource::can('validateImport', $batch))
             ->visible(fn (): bool => $this->canMap())->modalSubmitActionLabel(__('Queue validation'))
-            ->modalWidth('4xl')
+            ->modalWidth('6xl')
             ->mountUsing(function (Schema $schema) use ($batch): void {
                 $this->mappingRequest = (string) Str::uuid();
                 $current = $batch->validations()->find($batch->current_validation_id);

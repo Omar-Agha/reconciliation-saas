@@ -10,9 +10,12 @@ use App\Modules\DataSources\Queries\DataSourceQuery;
 use App\Modules\Ingestion\Enums\EvidenceFailure;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ParsingFailure;
+use App\Modules\Ingestion\Enums\ValidationDiagnostic;
 use App\Modules\Ingestion\Enums\ValidationFailure;
 use App\Modules\Ingestion\Enums\ValidationStatus;
+use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Models\ImportValidation;
+use App\Modules\Ingestion\Parsing\ParseLimits;
 use App\Modules\Tenancy\TenantContext;
 use Filament\Forms\Components\Select;
 use Filament\Tables\Filters\SelectFilter;
@@ -76,6 +79,62 @@ final class IngestionDisplay
             : __(':template · version :number', ['template' => $version->template->name, 'number' => $version->version_number]);
     }
 
+    /** @return array{label:string,time:?string,timeLabel:string,delayed:bool}|null */
+    public static function processing(ImportBatch $batch): ?array
+    {
+        if (! in_array($batch->status, [ImportBatchStatus::Parsing, ImportBatchStatus::Validating], true)) {
+            return null;
+        }
+
+        $now = now()->toImmutable();
+        $lease = $batch->parse_lease_until;
+        $created = $batch->status === ImportBatchStatus::Validating ? $batch->currentValidation?->created_at : null;
+        $claimed = $lease?->greaterThan($now) === true;
+
+        return [
+            'label' => match (true) {
+                $claimed => __('Processing'),
+                $batch->parse_attempts > 0 => __('Waiting for another attempt'),
+                default => __('Awaiting a worker'),
+            },
+            'time' => ($claimed ? $lease->subSeconds(ParseLimits::LEASE_SECONDS) : $created)?->format('Y-m-d H:i:s T'),
+            'timeLabel' => $claimed ? __('Current attempt started') : __('Validation requested'),
+            'delayed' => ! $claimed && ($lease !== null
+                || $batch->parse_due_at?->lessThanOrEqualTo($now->subMinutes(2)) === true
+                || $created?->lessThanOrEqualTo($now->subMinutes(3)) === true),
+        ];
+    }
+
+    public static function diagnosticGuidance(ValidationDiagnostic $diagnostic): ?string
+    {
+        return match ($diagnostic) {
+            ValidationDiagnostic::InvalidAmount => __('Check the amount column, separators, and amount convention against the export.'),
+            ValidationDiagnostic::InvalidDate => __('Choose the format used in the file or correct the source date and upload the revised file.'),
+            ValidationDiagnostic::InvalidCurrency => __('Map the currency-code column or choose a fixed currency if every row uses the same one.'),
+            ValidationDiagnostic::InvalidDirection, ValidationDiagnostic::ConflictingDirection => __('Check the direction column, direction codes, and the sign convention.'),
+            ValidationDiagnostic::ConflictingSides => __('Check which columns contain debit and credit values and review the pairing rule.'),
+            ValidationDiagnostic::MissingPosition, ValidationDiagnostic::RequiredValue => __('Check the column selection and fill any missing required values in the source file.'),
+            ValidationDiagnostic::SpreadsheetError, ValidationDiagnostic::UnsupportedType => __('Choose a supported source column or correct the cell in the source file.'),
+            ValidationDiagnostic::WidthMismatch => __('Review this row for missing or extra columns.'),
+            default => null,
+        };
+    }
+
+    /** @return array<string,string> */
+    public static function amountModes(): array
+    {
+        return ['signed' => __('Signed amount'), 'unsigned' => __('Unsigned amount with direction'), 'paired' => __('Paired debit and credit')];
+    }
+
+    public static function direction(string $value): string
+    {
+        return match ($value) {
+            'credit' => __('Credit'),
+            'debit' => __('Debit'),
+            default => $value,
+        };
+    }
+
     /** @param array<string,mixed> $settings @return array<string,string> */
     public static function settings(array $settings): array
     {
@@ -86,7 +145,17 @@ final class IngestionDisplay
         $out = [];
         foreach ($visible as $key => $value) {
             if ($value !== null && is_scalar($value)) {
-                $out[__(Str::headline($key))] = match (true) {
+                $label = match ($key) {
+                    'amount_mode' => __('Amount convention'),
+                    'positive_direction' => __('Positive amounts indicate'),
+                    'pair_policy' => __('Paired amount rule'),
+                    'grouping_separator' => __('Thousands separator'),
+                    default => __(Str::headline($key)),
+                };
+                $out[$label] = match (true) {
+                    $key === 'amount_mode' => self::amountModes()[$value] ?? (string) $value,
+                    $key === 'positive_direction' => self::direction((string) $value),
+                    $key === 'pair_policy' => self::pairPolicies()[$value] ?? (string) $value,
                     $value === true => __('Yes'),
                     $value === false => __('No'),
                     $value === ' ' => __('Space'),
@@ -98,6 +167,12 @@ final class IngestionDisplay
         }
 
         return $out;
+    }
+
+    /** @return array<string,string> */
+    public static function pairPolicies(): array
+    {
+        return ['one_populated' => __('Exactly one side populated'), 'one_nonzero' => __('Exactly one nonzero side')];
     }
 
     public static function sourceFilter(): SelectFilter
