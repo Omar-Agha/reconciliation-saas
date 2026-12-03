@@ -89,6 +89,8 @@ Phase 2.2 uses a dedicated non-serving Laravel disk for original bytes and Postg
 
 Phase 2.3 freezes a tenant-authorized parser profile and retrieves a byte-count and SHA-256 verified private snapshot. Format adapters in `Ingestion/Parsing` emit positional source records. PostgreSQL stages them in bounded revision-scoped chunks. Short batch locks validate worker tokens before each write. Publication commits metadata, the visible revision, the Awaiting Mapping state and audit as one database operation. Tenant-qualified keys and triggers protect published rows and provenance. Redis/Horizon transports IDs only. The scheduler recovers missed dispatch or expired leases, and the private spool has its own lock-aware cleanup. See the [extraction and resource contract](INGESTION.md#parsing-and-inspection).
 
+Phase 2.4 adds source-specific immutable mapping versions and an inline alternative. An import validation pins the published parse, effective interpretation, diagnostic limit and validator version. The worker shares the existing batch revision and lease across parsing and validation. Source rows are read in bounded chunks, and only safe diagnostic codes are staged. PostgreSQL publishes the result and audit together, with a second explicit atomic transition to Prepared. The tenant-scoped read API exposes validation summaries and safe diagnostics. The [mapping and validation contract](INGESTION.md#mapping-and-validation) defines the Phase 3 evidence boundary.
+
 ## Tenancy and access
 
 - Use a shared PostgreSQL database with a required `organization_id` on tenant-owned records. Accounts may belong to multiple organizations. Membership is unique within each user and organization pair, and tenant roles are attached to the membership.

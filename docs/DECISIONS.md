@@ -138,7 +138,7 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 ## D014 · Immutable mapping and preparation boundary
 
-**Status** — Proposed in Phase 2.0.
+**Status** — Implemented in Phase 2.4.
 
 **Decision** — Store reusable mappings as source-specific immutable versions. Record the saved version or inline snapshot plus resolved settings in each validation revision. Begin with all-or-nothing preparation of the latest successfully validated revision, and pass immutable provenance and validated exact input to Phase 3.
 
@@ -178,6 +178,16 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 **Rationale** — One long parsing transaction would hold database resources while reading and decompressing. A short commit per chunk caps the write working set. PostgreSQL publication remains authoritative across worker death, broker redelivery and cancellation.
 
 **Alternatives and deviations** — A heartbeat and checkpoint resume were considered. A fixed lease covers the short worker deadline, and a bounded deterministic replay avoids storing tokenizer or ZIP positions. Setup inspection is an authorized read-only action that exposes options and shape hints. The worker validates the confirmed profile against verified bytes. Persisted inspection jobs and customer previews add queue state and sensitive copies, and remain deferred with the customer workflow. Native spool files are short-lived and lock-protected. Post-termination cleanup requires the hourly sweep.
+
+## D018 · Deterministic validation with bounded diagnostics
+
+**Status** — Implemented in Phase 2.4.
+
+**Decision** — Require exact positional structure for saved-version reuse and pin resolved settings and timezone transitions on submission. Block mapped formula and spreadsheet error cells in all fields. Detect repeated declared stable IDs inside a batch with a scoped PostgreSQL grouping pass. Persist source positions and safe diagnostic codes with exact summary counts and a pinned detail limit. Derive interpreted values from immutable evidence at the Phase 3 boundary.
+
+**Rationale** — Source and mapping edits, timezone database changes, and worker environment differences cannot reinterpret completed validations. Keeping derived values out of the validation tables avoids extra sensitive copies. Stable IDs are evidence-quality assertions for a single file. Transaction deduplication remains a separate concern.
+
+**Alternatives and limits** — An allowlisted strict format set avoids free-form date rules and locale inference. Local timestamp interpretation uses captured transitions across 1900–2199. Whole-day workbook serials are the supported Excel date mode. Validation reuses the batch's existing physical lease columns and deterministically restarts pending scans after a failed attempt. Exact totals survive the bounded diagnostic detail cap. Corrections to Prepared evidence require separate approval.
 
 ## Open questions by phase
 

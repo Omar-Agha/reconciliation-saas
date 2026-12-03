@@ -7,12 +7,15 @@ use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\Models\AuditEvent;
 use App\Modules\DataSources\Actions\ManageDataSources;
 use App\Modules\DataSources\Models\DataSource;
+use App\Modules\Ingestion\Actions\ConfirmImport;
 use App\Modules\Ingestion\Actions\ManageImportBatchLifecycle;
+use App\Modules\Ingestion\Actions\StartImportValidation;
 use App\Modules\Ingestion\Actions\UploadImportBatch;
 use App\Modules\Ingestion\Actions\UploadImportResult;
 use App\Modules\Ingestion\Enums\EvidenceFailure;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ImportFileFormat;
+use App\Modules\Ingestion\Jobs\ValidateImportBatch;
 use App\Modules\Ingestion\Jobs\VerifyImportEvidence;
 use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Queries\ImportBatchQuery;
@@ -32,6 +35,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Process\Process;
+use Tests\Fixtures\Ingestion\PublishedImport;
 
 const SYNTHETIC_IMPORT_CSV = "ref,amount\r\nA1,13.50\r\nA2,12.42\r\n";
 
@@ -351,7 +355,17 @@ it('fences stale jobs, forbids arbitrary lifecycle transitions, and preserves ca
     $batch = uploadTestEvidence($owner, $source)->batch;
     $context = app(TenantContext::class);
     $workflow = app(ManageImportBatchLifecycle::class);
-    $prepared = ImportBatch::factory()->for($source)->create(['status' => ImportBatchStatus::Prepared, 'evidence_check_due_at' => null]);
+    expect(fn () => ImportBatch::factory()->for($source)->create(['status' => ImportBatchStatus::Prepared, 'evidence_check_due_at' => null]))
+        ->toThrow(QueryException::class, 'Batch state requires a matching validation revision');
+    $candidate = PublishedImport::create($owner, $source, "date,amount,currency\n2024-01-03,12.3400,USD\n");
+    $validation = $context->runForMember($owner, $source->organization_id, fn () => app(StartImportValidation::class)
+        ->execute($owner, $candidate->id, (string) Str::uuid(), inlineMapping: [
+            'bindings' => ['transaction_date' => 1, 'amount' => 2, 'currency' => 3],
+            'settings' => ['date_format' => 'Y-m-d', 'amount_mode' => 'signed', 'positive_direction' => 'credit'],
+        ]));
+    Bus::dispatchSync(new ValidateImportBatch($validation->organization_id, $candidate->id, $validation->revision));
+    $prepared = $context->runForMember($owner, $source->organization_id, fn () => app(ConfirmImport::class)
+        ->execute($owner, $candidate->id, $validation->id));
 
     expect(fn () => $context->runForMember($viewer, $source->organization_id, fn () => $workflow->cancel($viewer, $batch->id)))->toThrow(AuthorizationException::class);
     $context->runForMember($owner, $source->organization_id, function () use ($owner, $workflow, $batch, $prepared): void {

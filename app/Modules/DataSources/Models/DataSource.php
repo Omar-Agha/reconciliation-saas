@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $organization_id
  * @property string $name
+ * @property string|null $default_currency
+ * @property string|null $timezone
  * @property DataSourceClassification $classification
  * @property DataSourceStatus $status
  * @property CarbonImmutable|null $archived_at

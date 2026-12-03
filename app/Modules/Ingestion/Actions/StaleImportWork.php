@@ -6,4 +6,4 @@ namespace App\Modules\Ingestion\Actions;
 
 use RuntimeException;
 
-final class StaleImportParse extends RuntimeException {}
+final class StaleImportWork extends RuntimeException {}

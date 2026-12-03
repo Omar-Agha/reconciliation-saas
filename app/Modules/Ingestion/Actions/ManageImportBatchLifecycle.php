@@ -9,10 +9,12 @@ use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\RecordAuditEvent;
 use App\Modules\DataSources\Models\DataSource;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
+use App\Modules\Ingestion\Enums\ValidationStatus;
 use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Models\ImportRow;
 use App\Modules\Ingestion\Queries\ImportBatchQuery;
 use App\Modules\Ingestion\Storage\EvidenceStorage;
+use App\Modules\Ingestion\Validation\ValidationWork;
 use App\Modules\Tenancy\Enums\OrganizationPermission;
 use App\Modules\Tenancy\Models\Organization;
 use App\Modules\Tenancy\OrganizationAccess;
@@ -46,13 +48,16 @@ final readonly class ManageImportBatchLifecycle
                 ImportRow::query()->where('organization_id', $organization->id)->where('import_batch_id', $batch->id)
                     ->where('processing_revision', $batch->processing_revision)->delete();
             }
+            if ($batch->status === ImportBatchStatus::Validating) {
+                ValidationWork::interrupt($batch, ValidationStatus::Cancelled);
+            }
             $batch->clearParsingLease();
             $batch->status = ImportBatchStatus::Cancelled;
             $batch->processing_revision++;
             $batch->evidence_check_due_at = null;
             $batch->failure_code = null;
             $batch->save();
-            $this->audit->execute(AuditAction::ImportBatchCancelled, $batch, $actor, $organization);
+            $this->audit->execute(AuditAction::ImportBatchCancelled, $batch, $actor, $organization, ['validation_id' => $batch->current_validation_id]);
 
             return $batch;
         });
@@ -83,7 +88,18 @@ final readonly class ManageImportBatchLifecycle
             }
 
             if ($batch->published_revision !== null) {
-                throw ValidationException::withMessages(['batch' => __('Published source rows cannot be reparsed.')]);
+                $previous = $batch->validations()->find($batch->current_validation_id);
+                if (! $resetProfile && $previous !== null && in_array($previous->status, [ValidationStatus::Failed, ValidationStatus::Cancelled], true)) {
+                    ValidationWork::retry($batch, $previous, $actor);
+                } else {
+                    $batch->status = ImportBatchStatus::AwaitingMapping;
+                    $batch->processing_revision++;
+                    $batch->failure_code = null;
+                }
+                $batch->save();
+                $this->audit->execute(AuditAction::ImportBatchRetried, $batch, $actor, $organization, ['validation_id' => $batch->current_validation_id]);
+
+                return $batch;
             }
             $batch->status = ImportBatchStatus::Uploaded;
             if ($resetProfile) {

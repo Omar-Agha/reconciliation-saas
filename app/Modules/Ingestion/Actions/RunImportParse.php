@@ -48,7 +48,7 @@ final readonly class RunImportParse
 
         try {
             $batch = DB::transaction(function () use ($scope, $revision, $token): ?ImportBatch {
-                $batch = $this->lockBatch($scope, $revision);
+                $batch = ImportWorkLease::lock($scope, $revision, ImportBatchStatus::Parsing);
                 if ($batch === null || $batch->parse_lease_until?->isFuture() === true) {
                     return null;
                 }
@@ -59,11 +59,7 @@ final readonly class RunImportParse
                     return null;
                 }
 
-                $batch->parse_attempts++;
-                $batch->parse_attempt_token = $token;
-                $batch->parse_lease_until = now()->toImmutable()->addSeconds(ParseLimits::LEASE_SECONDS);
-                $batch->parse_due_at = $batch->parse_lease_until;
-                $batch->save();
+                ImportWorkLease::claim($batch, $token);
 
                 return $batch;
             });
@@ -72,7 +68,7 @@ final readonly class RunImportParse
             }
 
             return $this->parse($batch, $token, $limits, $started);
-        } catch (StaleImportParse) {
+        } catch (StaleImportWork) {
             return null;
         } catch (EvidenceException|ParseException $exception) {
             $failure = $exception->failure;
@@ -86,15 +82,13 @@ final readonly class RunImportParse
 
         try {
             DB::transaction(function () use ($scope, $revision, $token, $failure): void {
-                $batch = $this->lockBatch($scope, $revision);
-                if ($batch === null || ! $this->ownsLease($batch, $token)) {
+                $batch = ImportWorkLease::lock($scope, $revision, ImportBatchStatus::Parsing);
+                if ($batch === null || ! ImportWorkLease::owns($batch, $token)) {
                     return;
                 }
                 if (in_array($failure, [ParsingFailure::Infrastructure, EvidenceFailure::Unreadable], true)
                     && $batch->parse_attempts < self::MAX_ATTEMPTS) {
-                    $batch->clearParsingLease();
-                    $batch->parse_due_at = now()->toImmutable()->addSeconds(30 * $batch->parse_attempts);
-                    $batch->save();
+                    ImportWorkLease::postpone($batch);
 
                     return;
                 }
@@ -131,7 +125,7 @@ final readonly class RunImportParse
             $limits->check();
             $before = hrtime(true);
             DB::transaction(function () use ($pending, $scope, $revision, $token): void {
-                $this->requireLease($scope, $revision, $token);
+                ImportWorkLease::require($scope, $revision, ImportBatchStatus::Parsing, $token);
                 ImportRow::query()->insert($pending);
             });
             $insertion += hrtime(true) - $before;
@@ -166,7 +160,7 @@ final readonly class RunImportParse
         $limits->check();
         $metadata['format'] = $batch->file_format->value;
         DB::transaction(function () use ($scope, $revision, $token, $metadata): void {
-            $batch = $this->requireLease($scope, $revision, $token);
+            $batch = ImportWorkLease::require($scope, $revision, ImportBatchStatus::Parsing, $token);
             if (ImportRow::query()->where('organization_id', $batch->organization_id)->where('import_batch_id', $batch->id)
                 ->where('processing_revision', $revision)->count() !== $metadata['record_count']) {
                 throw new ParseException(ParsingFailure::Infrastructure);
@@ -189,29 +183,6 @@ final readonly class RunImportParse
             'total_seconds' => (hrtime(true) - $started) / 1e9,
             'php_peak_bytes' => memory_get_peak_usage(true),
         ];
-    }
-
-    /** @param array{organization_id:int,id:int} $scope */
-    private function lockBatch(array $scope, int $revision): ?ImportBatch
-    {
-        return ImportBatch::query()->where($scope)->where('status', ImportBatchStatus::Parsing->value)
-            ->where('processing_revision', $revision)->lockForUpdate()->first();
-    }
-
-    /** @param array{organization_id:int,id:int} $scope */
-    private function requireLease(array $scope, int $revision, string $token): ImportBatch
-    {
-        $batch = $this->lockBatch($scope, $revision);
-        if ($batch === null || ! $this->ownsLease($batch, $token)) {
-            throw new StaleImportParse;
-        }
-
-        return $batch;
-    }
-
-    private function ownsLease(ImportBatch $batch, string $token): bool
-    {
-        return $batch->parse_attempt_token === $token && $batch->parse_lease_until?->isFuture() === true;
     }
 
     private function discardStage(ImportBatch $batch): void

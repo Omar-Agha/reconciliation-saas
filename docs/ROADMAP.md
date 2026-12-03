@@ -17,7 +17,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 2 — Data sources, file ingestion, and column mapping
 
-**Status — Phase 2.2 approved and Phase 2.3 verified.** Organization-owned source management is available in the customer panel. Ingestion registers private originals, parses supported CSV and XLSX files, and atomically publishes immutable source rows for mapping. Phase 2.3 awaits architectural review before Phase 2.4. The [Ingestion design](INGESTION.md) defines the domain and state transitions, and the [Phase 2 status record](PHASE-2-STATUS.md) tracks all six implementation assignments.
+**Status — Phase 2.3 approved and Phase 2.4 verified.** Organization-owned source management is available in the customer panel. Ingestion registers private originals, parses supported CSV and XLSX files, and atomically publishes immutable source rows for mapping. Phase 2.4 implements versioned positional mapping, validation and explicit Prepared confirmation. It awaits architectural review before Phase 2.5. The [Ingestion design](INGESTION.md) defines the domain and state transitions, and the [Phase 2 status record](PHASE-2-STATUS.md) tracks all six implementation assignments.
 
 - An authorized member can configure a data source, upload supported CSV and Excel (.xlsx) files, preview rows, and select or reuse a column mapping. Batch history shows processing status and errors with actionable row references.
 - Upload validation rejects unsupported, malformed, or oversized inputs according to documented limits. The parser treats formulas as untrusted input and reports unsupported mapped cells with row references. Source files are stored privately and verified tenant authorization is required to retrieve them.

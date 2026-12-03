@@ -17,7 +17,7 @@ enum ImportBatchStatus: string
 
     public function canCancel(): bool
     {
-        return in_array($this, [self::Uploaded, self::Parsing, self::Failed], true);
+        return $this !== self::Prepared && $this !== self::Cancelled;
     }
 
     public function canRetry(): bool

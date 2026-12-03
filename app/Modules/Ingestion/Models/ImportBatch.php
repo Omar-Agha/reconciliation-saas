@@ -10,6 +10,7 @@ use App\Modules\Ingestion\Enums\EvidenceFailure;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ImportFileFormat;
 use App\Modules\Ingestion\Enums\ParsingFailure;
+use App\Modules\Ingestion\Enums\ValidationFailure;
 use App\Modules\Tenancy\Models\Organization;
 use Carbon\CarbonImmutable;
 use Database\Factories\ImportBatchFactory;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property int $id
@@ -33,7 +35,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $processing_revision
  * @property CarbonImmutable|null $evidence_check_due_at
  * @property CarbonImmutable|null $evidence_verified_at
- * @property EvidenceFailure|ParsingFailure|null $failure_code
+ * @property EvidenceFailure|ParsingFailure|ValidationFailure|null $failure_code
  * @property int|null $parser_version
  * @property array<string, mixed>|null $parser_config
  * @property array<string, mixed>|null $parser_metadata
@@ -42,6 +44,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $parse_lease_until
  * @property string|null $parse_attempt_token
  * @property int $parse_attempts
+ * @property int|null $current_validation_id
+ * @property int|null $confirmed_by_user_id
+ * @property CarbonImmutable|null $confirmed_at
  */
 final class ImportBatch extends Model
 {
@@ -72,6 +77,7 @@ final class ImportBatch extends Model
             'parse_due_at' => 'immutable_datetime',
             'parse_lease_until' => 'immutable_datetime',
             'parse_attempts' => 'integer',
+            'confirmed_at' => 'immutable_datetime',
         ];
     }
 
@@ -93,13 +99,13 @@ final class ImportBatch extends Model
         return $this->belongsTo(User::class, 'uploaded_by_user_id');
     }
 
-    /** @return Attribute<EvidenceFailure|ParsingFailure|null, EvidenceFailure|ParsingFailure|null> */
+    /** @return Attribute<EvidenceFailure|ParsingFailure|ValidationFailure|null, EvidenceFailure|ParsingFailure|ValidationFailure|null> */
     protected function failureCode(): Attribute
     {
         return Attribute::make(
-            get: static fn (?string $value): EvidenceFailure|ParsingFailure|null => $value === null
-                ? null : (EvidenceFailure::tryFrom($value) ?? ParsingFailure::from($value)),
-            set: static fn (EvidenceFailure|ParsingFailure|null $value): ?string => $value?->value,
+            get: static fn (?string $value): EvidenceFailure|ParsingFailure|ValidationFailure|null => $value === null
+                ? null : (EvidenceFailure::tryFrom($value) ?? ParsingFailure::tryFrom($value) ?? ValidationFailure::from($value)),
+            set: static fn (EvidenceFailure|ParsingFailure|ValidationFailure|null $value): ?string => $value?->value,
         );
     }
 
@@ -109,6 +115,23 @@ final class ImportBatch extends Model
         $this->evidence_check_due_at = null;
         $this->parse_due_at = now()->toImmutable();
         $this->parse_attempts = 0;
+    }
+
+    /** @return HasMany<ImportValidation, $this> */
+    public function validations(): HasMany
+    {
+        return $this->hasMany(ImportValidation::class)->where('organization_id', $this->organization_id);
+    }
+
+    public function scheduleValidation(ImportValidation $validation): void
+    {
+        $this->current_validation_id = $validation->id;
+        $this->processing_revision = $validation->revision;
+        $this->clearParsingLease();
+        $this->parse_due_at = now()->toImmutable();
+        $this->parse_attempts = 0;
+        $this->failure_code = null;
+        $this->status = ImportBatchStatus::Validating;
     }
 
     public function clearParsingLease(): void

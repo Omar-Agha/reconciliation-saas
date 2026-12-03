@@ -34,6 +34,16 @@ final readonly class ImportBatchPolicy
         return $this->allows($actor, OrganizationPermission::ImportFinancialRecords, $batch);
     }
 
+    public function validateImport(User $actor, ImportBatch $batch): bool
+    {
+        return $this->allows($actor, OrganizationPermission::ImportFinancialRecords, $batch);
+    }
+
+    public function confirmImport(User $actor, ImportBatch $batch): bool
+    {
+        return $this->allows($actor, OrganizationPermission::ImportFinancialRecords, $batch);
+    }
+
     public function cancel(User $actor, ImportBatch $batch): bool
     {
         return $this->allows($actor, OrganizationPermission::ImportFinancialRecords, $batch);

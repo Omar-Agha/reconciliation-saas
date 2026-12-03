@@ -4,7 +4,7 @@
 
 Phase 1 was architecturally approved as stated in the Phase 2.0 brief. The verified application baseline is `5b81727`. At the start of this assignment, `HEAD` matched that commit and `AGENTS.md` contained an existing uncommitted recovery-guidance edit. The historical Phase 1 verification record lists 24 passing Pest tests. That suite was run during Phase 1.
 
-Phase 2.0 design was architecturally approved subject to the Phase 2.1 product decisions. Phase 2.1 is approved at `69f40a1`. Phase 2.2 is the active assignment. See [Ingestion design](INGESTION.md) for the design and [Roadmap](ROADMAP.md) for the boundary with Phase 3.
+Phase 2.0 design was architecturally approved subject to the Phase 2.1 product decisions. Phase 2.1 is approved at `69f40a1`. Phase 2.4 is the active assignment. Phase 2.3 was architecturally approved at `dba65a6`, subject to the mapped formula rules. The existing `AGENTS.md` edit remains outside this assignment. See [Ingestion design](INGESTION.md) for the design and [Roadmap](ROADMAP.md) for the boundary with Phase 3.
 
 ## Verification checkpoints
 
@@ -16,8 +16,8 @@ Phase 2.0 design was architecturally approved subject to the Phase 2.1 product d
 | 2.0 Implementation checkpoints and documentation integration | Approved with product decisions | Verified local links and anchors, Markdown table shape and whitespace, all six checkpoints, all eight lifecycle states, and matching scope across the roadmap, architecture, domain and decisions. |
 | 2.1 Data source domain and management | Complete, ready for architectural review | Additive migration applied. Focused Pest 11 passed, 91 assertions. Full Pest 35 passed, 271 assertions. Pint, Larastan, route listing, and Chrome customer workflows passed. |
 | 2.2 Private files and batch lifecycle | Complete, ready for architectural review | Additive migration applied. Focused Pest 17 passed, 154 assertions. Full Pest 52 passed, 426 assertions. Pint, Larastan, route listing, concurrent upload, fault recovery, live Horizon and Chrome original download checks passed. |
-| 2.3 CSV and XLSX parsing | Verified, ready for architectural review | Additive PostgreSQL migration, parser and lifecycle checks, live Horizon and both 100,000-record benchmarks passed. |
-| 2.4 Mapping and validation | Not started | Pending |
+| 2.3 CSV and XLSX parsing | Architecturally approved | Additive PostgreSQL migration, parser and lifecycle checks, live Horizon and both 100,000-record benchmarks passed. |
+| 2.4 Mapping and validation | Verified, ready for architectural review | Additive migration, focused and full Pest, static checks, live Horizon and both validation benchmarks passed. |
 | 2.5 Filament workflow | Not started | Pending |
 | 2.6 Integration and security verification | Not started | Pending |
 
@@ -102,6 +102,25 @@ Setup discovery is a read-only application action for structural hints. Persiste
 - **Required tests and acceptance.** Verify stale template and column-order changes, currency defaults, amount column modes, date/number/direction policy, formula errors, repeated declared IDs, and retained exact decimal text. Test storage-level cross-tenant references, remap history, scan retries, cancellation and stale confirmation. Confirm a valid mixed-currency fixture, report invalid rows without silent loss, and demonstrate the prepared-input contract without creating transactions.
 - **Exclusions.** Financial normalization, overlap resolution across files, partial preparation, matching, and Filament screens.
 
+### Phase 2.4 implementation log
+
+- Baseline reviewed at `dba65a6`. The canonical fields and three amount modes are documented in INGESTION.md. Mapping and validation will use the existing tenant permissions and batch work fencing. Verification units cover schema and mapping, exact decimal/date and formula behavior, queue and publication, confirmation, PostgreSQL concurrency, live Horizon and performance.
+
+### Phase 2.4 performance verification
+
+Each synthetic five-column dataset contained 99,999 published source rows and one header. Validation ran in a fresh PHP 8.5.12 process against local Docker PostgreSQL 18. The configuration used signed decimals, local timestamps with a captured IANA zone, and declared stable external IDs. The predominantly valid file had ten intentionally malformed amounts. The invalid-heavy file had 50,000. Database time sums reads, lease checks, diagnostic writes and publication. Diagnostic time is the portion of database time for transactions that write detail. Peak RSS is measured with macOS `time -l`. PHP allocator peak was 44.5 MiB in both runs.
+
+| Dataset | Evaluator | Database | Diagnostic writes | Total validation | Peak RSS | Valid | Invalid | Retained details |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Predominantly valid | 4.59 s | 10.16 s | 0.04 s | 14.79 s | 74.6 MiB | 99,989 | 10 | 10 |
+| Invalid-heavy | 4.82 s | 11.12 s | 1.95 s | 15.97 s | 76.1 MiB | 49,999 | 50,000 | 10,000 |
+
+Both runs reported the exact expected blocking error totals. The invalid-heavy run flagged truncated diagnostic details. These measurements exercise the default row envelope on representative narrow inputs. Wider files and multi-worker deployment throughput remain Phase 2.6 checks.
+
+### Phase 2.4 acceptance and limitations
+
+All mandatory Phase 2.4 checks passed. Validation restarts interrupted scans from the immutable parsing revision after the database lease expires. Pending diagnostic staging is private to the worker before cleanup and republication. Local timestamp interpretation uses captured 1900–2199 transitions, with DST ambiguities rejected. Excel serials support whole days. A correction or replacement policy for Prepared evidence and customer screens remain assigned to later reviews. Phase 2.5 awaits separate authorization.
+
 ## 2.5 · Filament ingestion workflow
 
 - **Scope and dependencies.** Extend the customer source management delivered in 2.1 with the workflow from file upload through preparation and history. Depends on the approved actions and persistence from 2.1–2.4 and the raw-evidence access policy.
@@ -136,3 +155,12 @@ Setup discovery is a read-only application action for structural hints. Persiste
 - Planned all six implementation checkpoints with database changes, verification, exclusions, and decision dependencies. No runtime blocker was encountered for the design assignment. Implementation is gated by architectural approval.
 - Updated `docs/DOMAIN.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, and `docs/ROADMAP.md` to reflect the proposed preparation boundary and implementation sequence. Recorded Phase 1 approval in the roadmap. Final documentation consistency check is pending.
 - Completed the documentation consistency and Git scope checks. `HEAD` remains `5b81727`. The changes for this assignment are limited to the six Phase 2 documents, and the existing `AGENTS.md` edit remains in the working tree. Application tests and benchmarks are pending their implementation checkpoints. Phase 2.0 awaits approval, and 2.1–2.6 remain unstarted.
+- Mapping and validation schema drafted. The additive migration adds source-scoped templates and immutable versions, validations tied to one published parse, bounded diagnostics, and a tenant-qualified current validation pointer. PostgreSQL guards completed and confirmed evidence. Migration execution is pending.
+- Positional and financial contract. Added structural signatures and mapping validation, including mutually exclusive amount modes and explicit source-default selection. Added exact decimal and date interpreters with captured local-time rules. Fixture checks are pending.
+- Mapping operations and row interpretation. Added audited template creation, version publication and archive, immutable mapping/result models, and safe diagnostics. Required and optional mapped formula cells and spreadsheet error cells now block validation. Exact text is preserved for identifiers. Integration and fixture checks are pending.
+- Validation submission and confirmation. Added immutable effective snapshots with request-key idempotency, exact-current confirmation under source and batch locks, and cancellation/retry for published evidence. Queue execution and verification are pending.
+- Validation execution and publication. Added durable scheduled dispatch and tenant-scoped jobs using the existing lease columns and shared claim logic. Bounded scans stage only diagnostic codes, retain exact counts, and publish status, outcome, and audit together. Added paginated safe history and diagnostic reads. PostgreSQL execution and verification are pending.
+- Applied the additive migration to local PostgreSQL. Exact decimal, date, and amount-mode unit fixtures passed 5 tests with 44 assertions. Added PostgreSQL coverage for compatibility, effective defaults, formulas, summaries, tenancy, preparation and transactional audit rollback. The focused feature suite is pending.
+- Added independent PostgreSQL-process coverage for active and expired leases, worker termination, cancellation, duplicate submissions and concurrent confirmation. Diagnostic writes and audit failures have fault-injection tests. Verification is pending.
+- The first focused PostgreSQL workflow suite passed 7 tests with 120 assertions. It verified blocking mapped-formula outcomes, warning-only readiness, safe diagnostics, scoped authorization, and audit rollback. The extended concurrency suite and release checks are running next.
+- Extended focused checks passed 17 tests with 245 assertions, including independent process concurrency and stale-token recovery. The full suite identified an earlier test fixture that inserted Prepared without evidence. The fixture now uses the real workflow, keeps all earlier assertions, and adds a direct database rejection assertion. Both benchmark datasets completed with exact totals. The final focused suite passed 17 tests with 245 assertions. The full suite passed 109 tests with 855 assertions. Pint and Larastan passed. Horizon processed synthetic validation 3 in one Redis-delivered attempt and the authorized confirmation placed batch 12 in Prepared. The registered schedule includes minute validation dispatch.

@@ -27,6 +27,13 @@ enum AuditAction: string
     case ImportBatchCancelled = 'import_batch.cancelled';
     case ImportBatchFailed = 'import_batch.failed';
     case ImportBatchRetried = 'import_batch.retried';
+    case MappingTemplateCreated = 'mapping_template.created';
+    case MappingTemplateArchived = 'mapping_template.archived';
+    case MappingVersionCreated = 'mapping_version.created';
+    case ImportValidationStarted = 'import_validation.started';
+    case ImportValidationCompleted = 'import_validation.completed';
+    case ImportValidationFailed = 'import_validation.failed';
+    case ImportBatchPrepared = 'import_batch.prepared';
     case ImportOriginalDownloaded = 'import_batch.original_downloaded';
 
     /** @return list<string> */
@@ -42,7 +49,11 @@ enum AuditAction: string
             self::DataSourceUpdated => ['changed_fields'],
             self::ImportBatchParsingStarted => ['parser_version'],
             self::ImportBatchParsed => ['parser_version', 'record_count'],
-            self::ImportBatchFailed => ['failure_code'],
+            self::ImportBatchFailed, self::ImportValidationFailed => ['failure_code'],
+            self::MappingVersionCreated => ['version_number'],
+            self::ImportValidationStarted => ['revision', 'validator_version'],
+            self::ImportValidationCompleted => ['status', 'inspected', 'valid', 'invalid', 'blocking_errors', 'warnings'],
+            self::ImportBatchPrepared, self::ImportBatchRetried, self::ImportBatchCancelled => ['validation_id'],
             default => [],
         };
     }
