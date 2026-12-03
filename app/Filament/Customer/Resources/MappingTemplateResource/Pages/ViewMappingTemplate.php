@@ -20,6 +20,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
@@ -42,11 +43,25 @@ final class ViewMappingTemplate extends ViewRecord
                     Select::make('batch')->label(__('Published import'))->native(false)->searchable()->live()->required()
                         ->options(fn (): array => $this->batchOptions())
                         ->getSearchResultsUsing(fn (string $search): array => $this->batchOptions($search))
-                        ->getOptionLabelUsing(fn ($value): ?string => $this->sourceBatches()->find($value)?->original_filename),
-                    Group::make()->schema(function (Get $get): array {
+                        ->getOptionLabelUsing(fn ($value): ?string => $this->sourceBatches()->find($value)?->original_filename)
+                        ->afterStateUpdated(function (Select $component, Set $set): void {
+                            // Discard positional bindings for the previous file before hydrating this layout.
+                            $set('bindings', []);
+                            $set('settings', []);
+                            $set('currency_mode', null);
+
+                            $mapping = $component->getContainer()->getComponent('mappingFields');
+                            if ($mapping instanceof Group) {
+                                $mapping->getChildSchema()?->fill();
+                            }
+                        }),
+                    Group::make()->key('mappingFields')->schema(function (Get $get): array {
                         $batch = filled($get('batch')) ? $this->sourceBatches()->find($get('batch')) : null;
 
-                        return $batch === null ? [] : MappingInputs::schema($batch, ImportBatchResource::can('download', $batch));
+                        return $batch === null ? [] : [
+                            Group::make(MappingInputs::schema($batch, ImportBatchResource::can('download', $batch)))
+                                ->key('batch-'.$batch->id),
+                        ];
                     }),
                 ])
                 ->action(function (array $data, Action $action) use ($template): void {

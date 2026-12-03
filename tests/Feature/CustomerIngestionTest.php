@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Filament\Customer\Ingestion\MappingInputs;
 use App\Filament\Customer\Resources\ImportBatchResource\Pages\CreateImport;
 use App\Filament\Customer\Resources\ImportBatchResource\Pages\ListImports;
 use App\Filament\Customer\Resources\ImportBatchResource\Pages\ViewImport;
@@ -193,6 +194,93 @@ it('publishes a version, rejects reordered layouts, and uses the version for com
     expect($incompatible->refresh()->current_validation_id)->toBeNull();
     Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('savedMapping', data: ['version' => $version->id])->assertHasNoActionErrors();
     expect($batch->refresh()->currentValidation->mapping_version_id)->toBe($version->id);
+});
+
+it('publishes a version after a reactive import selection without manually submitting form defaults', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, UI_LEDGER);
+    $template = app(TenantContext::class)->runForMember($owner, $source->organization_id,
+        fn () => app(ManageMappingTemplates::class)->create($owner, $source->id, 'Reactive form mapping'));
+    ingestionPanelActor($owner, $source);
+
+    Livewire::test(ViewMappingTemplate::class, ['record' => $template->id])->mountAction('publishVersion')
+        ->set('mountedActions.0.data.batch', (string) $batch->id)
+        ->set('mountedActions.0.data.bindings.transaction_date', '1')
+        ->set('mountedActions.0.data.bindings.amount', '2')
+        ->set('mountedActions.0.data.bindings.currency', '3')
+        ->set('mountedActions.0.data.settings.positive_direction', 'credit')
+        ->callMountedAction()->assertHasNoActionErrors();
+
+    $version = MappingVersion::query()->sole();
+    expect($version->mapping_template_id)->toBe($template->id)
+        ->and($version->configuration['bindings'])->toEqual(['transaction_date' => 1, 'amount' => 2, 'currency' => 3])
+        ->and($version->configuration['settings'])->toMatchArray([
+            'amount_mode' => 'signed', 'positive_direction' => 'credit', 'date_format' => 'Y-m-d', 'decimal_separator' => '.',
+        ]);
+});
+
+it('resets a draft when the published import changes and keeps earlier versions intact', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, UI_LEDGER);
+    $reordered = PublishedImport::create($owner, $source, "amount,date,currency,id\n12.34,2026-02-14,USD,0001\n");
+    $manager = app(ManageMappingTemplates::class);
+    [$template, $first] = app(TenantContext::class)->runForMember($owner, $source->organization_id,
+        function () use ($manager, $owner, $source, $batch): array {
+            $template = $manager->create($owner, $source->id, 'Versioned draft mapping');
+            $first = $manager->publishVersion($owner, $source->id, $template->id, $batch->id, MappingInputs::configuration(exampleMappingState()));
+
+            return [$template, $first];
+        });
+    ingestionPanelActor($owner, $source);
+
+    Livewire::test(ViewMappingTemplate::class, ['record' => $template->id])->mountAction('publishVersion')
+        ->set('mountedActions.0.data.batch', (string) $batch->id)
+        ->set('mountedActions.0.data.bindings.transaction_date', '1')
+        ->set('mountedActions.0.data.bindings.amount', '2')
+        ->set('mountedActions.0.data.bindings.currency', '3')
+        ->set('mountedActions.0.data.settings.positive_direction', 'debit')
+        ->set('mountedActions.0.data.batch', (string) $reordered->id)
+        ->assertSet('mountedActions.0.data.bindings.transaction_date', null)
+        ->assertSet('mountedActions.0.data.bindings.amount', null)
+        ->assertSet('mountedActions.0.data.bindings.currency', null)
+        ->assertSet('mountedActions.0.data.settings.positive_direction', null)
+        ->callMountedAction()->assertHasFormErrors([
+            'bindings.transaction_date' => 'required', 'bindings.amount' => 'required', 'bindings.currency' => 'required',
+            'settings.positive_direction' => 'required',
+        ])
+        ->assertSet('mountedActions.0.data.settings.date_format', 'Y-m-d')
+        ->set('mountedActions.0.data.bindings.transaction_date', '2')
+        ->set('mountedActions.0.data.bindings.amount', '1')
+        ->set('mountedActions.0.data.bindings.currency', '3')
+        ->set('mountedActions.0.data.settings.positive_direction', 'credit')
+        ->callMountedAction()->assertHasNoFormErrors();
+
+    $second = MappingVersion::query()->where('version_number', 2)->sole();
+    expect($second->mapping_template_id)->toBe($template->id)
+        ->and($second->configuration['bindings'])->toEqual(['transaction_date' => 2, 'amount' => 1, 'currency' => 3])
+        ->and($second->structure_signature)->not->toBe($first->structure_signature)
+        ->and(MappingVersion::query()->findOrFail($first->id)->configuration)->toEqual($first->configuration);
+});
+
+it('rejects foreign published imports and unauthorized template publication', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $foreign = DataSource::factory()->for(createTestOrganization($owner, 'Foreign fixture'))->create();
+    $foreignBatch = PublishedImport::create($owner, $foreign, UI_LEDGER);
+    $template = app(TenantContext::class)->runForMember($owner, $source->organization_id,
+        fn () => app(ManageMappingTemplates::class)->create($owner, $source->id, 'Scoped mapping'));
+    ingestionPanelActor($owner, $source);
+
+    Livewire::test(ViewMappingTemplate::class, ['record' => $template->id])->mountAction('publishVersion')
+        ->set('mountedActions.0.data.batch', (string) $foreignBatch->id)
+        ->assertDontSee('Required financial fields')
+        ->callMountedAction()->assertHasFormErrors(['batch']);
+
+    $analyst = User::factory()->create();
+    addTestMember($source->organization, $analyst, OrganizationRole::Analyst);
+    ingestionPanelActor($analyst, $source);
+    Livewire::test(ViewMappingTemplate::class, ['record' => $template->id])->assertActionHidden('publishVersion')
+        ->call('mountAction', 'publishVersion');
+    expect(MappingVersion::query()->count())->toBe(0);
 });
 
 it('reports retained diagnostics, allows remapping, and rejects stale confirmation', function (): void {
