@@ -20,7 +20,12 @@ it('interprets decimal and grouping syntax without approximating any digits', fu
         ->and(ExactDecimal::xlsx('9007199254740993'))->toBe('9007199254740993')
         ->and(ExactDecimal::xlsx('0.1000000000000000001'))->toBe('0.1000000000000000001')
         ->and(ExactDecimal::xlsx('-1.2300e+2'))->toBe('-123.00')
-        ->and(ExactDecimal::xlsx('1E-4'))->toBe('0.0001')->and(ExactDecimal::xlsx('1e9999'))->toBeNull();
+        ->and(ExactDecimal::xlsx('1E-4'))->toBe('0.0001')->and(ExactDecimal::xlsx('1e9999'))->toBeNull()
+        ->and($point->text(str_repeat('9', 128)))->toBe(str_repeat('9', 128))
+        ->and($point->text(str_repeat('9', 129)))->toBeNull()
+        ->and(ExactDecimal::xlsx('1E+128'))->toBe('1'.str_repeat('0', 128))
+        ->and(ExactDecimal::xlsx('1E-128'))->toBe('0.'.str_repeat('0', 127).'1')
+        ->and(ExactDecimal::xlsx('1E+129'))->toBeNull();
 });
 
 it('interprets exact calendar dates, offset timestamps and captured timezone transitions', function (): void {
@@ -74,6 +79,11 @@ it('validates amount modes and preserves exact optional identifiers', function (
         ->and($valid['values']['direction'])->toBe('debit');
     $contradiction = $signed->interpret($cells([1 => '2024-01-01', 2 => '-1.000', 3 => 'C', 5 => 'EU12']));
     expect(array_column($contradiction['issues'], 'code'))->toBe(['row.invalid_currency', 'row.conflicting_direction']);
+    $zero = $signed->interpret($cells([1 => '2024-01-01', 2 => '-0.0000', 4 => '00000', 5 => 'usd']));
+    expect($zero['values'])->not->toHaveKey('direction')
+        ->and($zero['values']['amount'])->toBe('-0.0000')
+        ->and($zero['errors'])->toBe(0)
+        ->and($signed->interpret($cells([1 => '2024-01-01', 2 => '-0.0000', 4 => '00000', 5 => 'usd'])))->toBe($zero);
 
     $unsigned = new FinancialRowValidator(['transaction_date' => 1, 'amount' => 2, 'direction' => 3],
         $base + ['amount_mode' => 'unsigned', 'debit_code' => 'D', 'credit_code' => 'C']);

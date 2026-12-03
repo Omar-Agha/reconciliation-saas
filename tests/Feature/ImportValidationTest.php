@@ -384,6 +384,42 @@ it('serializes independent concurrent submissions and confirmations with one aud
     expect($race('confirm', $first))->toBe([$batch->id, $batch->id])
         ->and($batch->refresh()->status)->toBe(ImportBatchStatus::Prepared)
         ->and(validationAuditCount(AuditAction::ImportBatchPrepared, $batch->id))->toBe(1);
+    $template = asImportMember($owner, $batch, fn () => app(ManageMappingTemplates::class)->create($owner, $batch->data_source_id, 'Ledger layout'));
+    [$left, $right] = $race('publish', $template->id);
+    expect($left)->not->toBe($right)
+        ->and($template->versions()->orderBy('version_number')->pluck('version_number')->all())->toBe([1, 2])
+        ->and(validationAuditCount(AuditAction::MappingVersionCreated, $left))->toBe(1)
+        ->and(validationAuditCount(AuditAction::MappingVersionCreated, $right))->toBe(1);
+});
+
+it('rejects a confirmation waiting on the organization lock when a new validation becomes current', function (): void {
+    [$owner, $batch] = validationFixture();
+    $first = submitImportValidation($owner, $batch);
+    runFixtureValidation($first);
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Ready);
+
+    $disk = Storage::disk('ingestion');
+    $disk->makeDirectory('validation-fixture');
+    $signal = $disk->path('validation-fixture/waiting-confirmation');
+    $confirmation = validationProcess('confirm', $owner, $batch, $first->id, $signal);
+    try {
+        $fresh = DB::transaction(function () use ($owner, $batch, $confirmation, $signal): ImportValidation {
+            DB::table('organizations')->where('id', $batch->organization_id)->lockForUpdate()->first();
+            $confirmation->start();
+            waitForValidationSignal($confirmation, $signal);
+
+            return submitImportValidation($owner, $batch);
+        });
+        expect($confirmation->wait())->toBe(3)
+            ->and($confirmation->getErrorOutput())->toContain('The selected validation is no longer current.')
+            ->and($batch->refresh()->current_validation_id)->toBe($fresh->id)
+            ->and($first->refresh()->status)->toBe(ValidationStatus::Passed)
+            ->and(validationAuditCount(AuditAction::ImportBatchPrepared, $batch->id))->toBe(0);
+        runFixtureValidation($fresh);
+        expect(confirmFixtureValidation($owner, $batch, $fresh->id)->status)->toBe(ImportBatchStatus::Prepared);
+    } finally {
+        $confirmation->stop(0);
+    }
 });
 
 it('bounds failed diagnostic writes and creates a fresh revision on explicit retry', function (): void {

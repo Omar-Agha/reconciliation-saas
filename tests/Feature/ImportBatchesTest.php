@@ -170,10 +170,11 @@ it('reuses unchanged canonical batches and isolates identical bytes across sourc
     expect(Storage::disk('ingestion')->allFiles())->toHaveCount(3);
 });
 
-it('coordinates overlapping uploads on independently connected PostgreSQL processes', function (): void {
+it('coordinates overlapping uploads on independently connected PostgreSQL processes', function (bool $sameBytes): void {
     $owner = User::factory()->create();
     $source = importSourceFor($owner);
-    $file = UploadedFile::fake()->createWithContent('concurrent.csv', SYNTHETIC_IMPORT_CSV);
+    $files = [UploadedFile::fake()->createWithContent('concurrent.csv', SYNTHETIC_IMPORT_CSV),
+        UploadedFile::fake()->createWithContent('concurrent.csv', $sameBytes ? SYNTHETIC_IMPORT_CSV : SYNTHETIC_IMPORT_CSV."A3,3.50\r\n")];
     $disk = Storage::disk('ingestion');
     $disk->makeDirectory('originals');
     $operations = [];
@@ -186,7 +187,7 @@ it('coordinates overlapping uploads on independently connected PostgreSQL proces
         for ($i = 0; $i < 2; $i++) {
             $operation = new Process([
                 PHP_BINARY, base_path('tests/Fixtures/upload-import-batch.php'), (string) $owner->id,
-                (string) $source->organization_id, (string) $source->id, $file->getPathname(), $disk->path(''),
+                (string) $source->organization_id, (string) $source->id, $files[$i]->getPathname(), $disk->path(''),
             ], base_path(), [
                 'APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => 'reconciliation_test', 'DB_URL' => '',
             ], timeout: 20);
@@ -221,11 +222,46 @@ it('coordinates overlapping uploads on independently connected PostgreSQL proces
         return json_decode($operation->getOutput(), true, flags: JSON_THROW_ON_ERROR);
     }, $operations);
 
-    expect(array_sum(array_column($results, 'created')))->toBe(1)
-        ->and($results[0]['id'])->toBe($results[1]['id']);
-    $this->assertDatabaseCount('import_batches', 1);
-    expect($disk->allFiles())->toHaveCount(1);
-    expect(AuditEvent::query()->where('action', AuditAction::ImportBatchCreated->value)->count())->toBe(1);
+    $expected = $sameBytes ? 1 : 2;
+    expect(array_sum(array_column($results, 'created')))->toBe($expected)
+        ->and(array_unique(array_column($results, 'id')))->toHaveCount($expected);
+    $this->assertDatabaseCount('import_batches', $expected);
+    expect($disk->allFiles())->toHaveCount($expected);
+    expect(AuditEvent::query()->where('action', AuditAction::ImportBatchCreated->value)->count())->toBe($expected);
+})->with(['identical bytes' => [true], 'different bytes' => [false]]);
+
+it('rejects an upload after it races with archival on an independent connection', function (): void {
+    $owner = User::factory()->create();
+    $source = importSourceFor($owner);
+    $file = UploadedFile::fake()->createWithContent('concurrent.csv', SYNTHETIC_IMPORT_CSV);
+    $disk = Storage::disk('ingestion');
+    $operation = new Process([
+        PHP_BINARY, base_path('tests/Fixtures/upload-import-batch.php'), (string) $owner->id,
+        (string) $source->organization_id, (string) $source->id, $file->getPathname(), $disk->path(''),
+    ], base_path(), ['APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => 'reconciliation_test', 'DB_URL' => ''], timeout: 20);
+
+    try {
+        DB::transaction(function () use ($owner, $source, $disk, $operation): void {
+            DB::table('organizations')->where('id', $source->organization_id)->lockForUpdate()->first();
+            $operation->start();
+            $deadline = microtime(true) + 10;
+            while ($disk->allFiles('originals') === [] && $operation->isRunning() && microtime(true) < $deadline) {
+                usleep(25000);
+            }
+            expect($disk->allFiles('originals'))->toHaveCount(1);
+            app(TenantContext::class)->runForMember($owner, $source->organization_id,
+                fn () => app(ManageDataSources::class)->archive($owner, $source->id));
+        });
+
+        expect($operation->wait())->not->toBe(0)
+            ->and($operation->getErrorOutput().$operation->getOutput())->toContain('Choose an active data source.')
+            ->and($source->refresh()->isActive())->toBeFalse()
+            ->and($disk->allFiles('originals'))->toBeEmpty();
+        $this->assertDatabaseCount('import_batches', 0);
+        expect(AuditEvent::query()->where('action', AuditAction::ImportBatchCreated->value)->count())->toBe(0);
+    } finally {
+        $operation->stop(0);
+    }
 });
 
 it('enforces tenant qualified source references, digest uniqueness and protected evidence directly in PostgreSQL', function (): void {
@@ -241,6 +277,8 @@ it('enforces tenant qualified source references, digest uniqueness and protected
     $row['data_source_id'] = $foreign->id;
     expect(fn () => DB::table('import_batches')->insert($row))->toThrow(QueryException::class, 'import_batches_organization_id_data_source_id_foreign');
     expect(fn () => DB::table('import_batches')->where('id', $batch->id)->update(['file_size' => 123]))->toThrow(QueryException::class, 'Import batch evidence is immutable');
+    expect(fn () => DB::table('import_batches')->where('id', $batch->id)->delete())->toThrow(QueryException::class, 'Registered import evidence cannot be deleted');
+    Storage::disk('ingestion')->assertExists($batch->object_key);
     expect(fn () => DB::table('import_batches')->where('id', $batch->id)->update(['status' => 'normalized']))->toThrow(QueryException::class, 'import_batches_workflow');
     expect(fn () => $batch->fill(['status' => 'prepared']))->toThrow(MassAssignmentException::class);
 });

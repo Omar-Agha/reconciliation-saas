@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Ingestion\Actions\UploadImportBatch;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -21,11 +22,16 @@ if (! $app->environment('testing') || $app->configurationIsCached() || config('d
 [, $actor, $organization, $source, $file, $storage] = $argv;
 config(['filesystems.disks.ingestion.root' => $storage, 'ingestion.disk' => 'ingestion']);
 
-$result = app(UploadImportBatch::class)->execute(
-    User::query()->findOrFail((int) $actor),
-    (int) $organization,
-    (int) $source,
-    new UploadedFile($file, 'concurrent.csv', test: true),
-);
+try {
+    $result = app(UploadImportBatch::class)->execute(
+        User::query()->findOrFail((int) $actor),
+        (int) $organization,
+        (int) $source,
+        new UploadedFile($file, 'concurrent.csv', test: true),
+    );
+} catch (ValidationException $exception) {
+    fwrite(STDERR, $exception->getMessage().PHP_EOL);
+    exit(3);
+}
 
 echo json_encode(['id' => $result->batch->id, 'created' => $result->created], JSON_THROW_ON_ERROR);

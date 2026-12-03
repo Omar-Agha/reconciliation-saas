@@ -33,9 +33,12 @@ final class WorksheetCell
         if ($node->depth === 4 && $node->namespaceURI === 'http://schemas.openxmlformats.org/spreadsheetml/2006/main') {
             $this->readValueElement($node);
         }
-        if ($this->readingValue && $node->depth === 5 && in_array($node->nodeType, [
-            XMLReader::TEXT, XMLReader::WHITESPACE, XMLReader::SIGNIFICANT_WHITESPACE,
-        ], true)) {
+        if ($this->readingValue && $node->depth > 4) {
+            if ($node->depth !== 5 || ! in_array($node->nodeType, [
+                XMLReader::TEXT, XMLReader::WHITESPACE, XMLReader::SIGNIFICANT_WHITESPACE,
+            ], true)) {
+                throw new ParseException(ParsingFailure::Malformed);
+            }
             $this->raw .= $node->value;
             $limits->check(strlen($this->raw) <= $limits->cellBytes);
         }
@@ -47,17 +50,20 @@ final class WorksheetCell
     private function readValueElement(XMLReader $node): void
     {
         if ($node->localName === 'f' && $node->nodeType === XMLReader::ELEMENT) {
+            if ($this->formula) {
+                throw new ParseException(ParsingFailure::Malformed);
+            }
             $this->formula = true;
         } elseif ($node->localName === 'v') {
             if ($node->nodeType === XMLReader::ELEMENT) {
-                if ($this->raw !== null) {
+                if ($this->raw !== null || $this->inline) {
                     throw new ParseException(ParsingFailure::Malformed);
                 }
                 $this->raw = '';
             }
             $this->readingValue = $node->nodeType === XMLReader::ELEMENT && ! $node->isEmptyElement;
         } elseif ($node->localName === 'is' && $node->nodeType === XMLReader::ELEMENT) {
-            if ($this->inline) {
+            if ($this->inline || $this->raw !== null || $this->type !== 'inlineStr') {
                 throw new ParseException(ParsingFailure::Malformed);
             }
             $this->inline = true;

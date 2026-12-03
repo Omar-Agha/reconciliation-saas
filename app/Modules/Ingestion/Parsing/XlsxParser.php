@@ -23,7 +23,7 @@ final class XlsxParser implements SourceParser
     {
         $archive = new WorkbookArchive($snapshot, $limits);
         try {
-            $parts = $this->workbookParts($archive);
+            $parts = $this->workbookParts($archive, $limits);
             [$sheets, $dateSystem] = $this->worksheets($archive, $parts, $limits);
             if ($profile->worksheet !== null) {
                 $sheets = array_values(array_filter($sheets, static fn (array $sheet): bool => $sheet['name'] === $profile->worksheet));
@@ -52,7 +52,7 @@ final class XlsxParser implements SourceParser
     {
         $archive = new WorkbookArchive($snapshot, $limits);
         try {
-            [$sheets] = $this->worksheets($archive, $this->workbookParts($archive), $limits);
+            [$sheets] = $this->worksheets($archive, $this->workbookParts($archive, $limits), $limits);
 
             return array_column($sheets, 'name');
         } finally {
@@ -61,15 +61,15 @@ final class XlsxParser implements SourceParser
     }
 
     /** @return array<string,array{string,string}> */
-    private function workbookParts(WorkbookArchive $archive): array
+    private function workbookParts(WorkbookArchive $archive, ParseLimits $limits): array
     {
         $this->checkContentTypes($archive);
-        $package = $this->relationships($archive, '_rels/.rels');
+        $package = $this->relationships($archive, $limits, '_rels/.rels');
         if (count(array_filter($package, static fn (array $part): bool => $part === ['officeDocument', 'xl/workbook.xml'])) !== 1) {
             throw new ParseException(ParsingFailure::Unsupported);
         }
 
-        return $this->relationships($archive, 'xl/_rels/workbook.xml.rels', 'xl/');
+        return $this->relationships($archive, $limits, 'xl/_rels/workbook.xml.rels', 'xl/');
     }
 
     /** @return Generator<int, XMLReader> */
@@ -114,13 +114,14 @@ final class XlsxParser implements SourceParser
     }
 
     /** @return array<string, array{string,string}> */
-    private function relationships(WorkbookArchive $archive, string $file, string $relativeTo = ''): array
+    private function relationships(WorkbookArchive $archive, ParseLimits $limits, string $file, string $relativeTo = ''): array
     {
         $parts = [];
         foreach ($this->nodes($archive, $file, 'Relationships', self::PACKAGE) as $node) {
             if ($node->nodeType !== XMLReader::ELEMENT || $node->depth !== 1) {
                 continue;
             }
+            $limits->check(count($parts) < $limits->zipEntries);
             $id = $node->getAttribute('Id');
             $type = (string) $node->getAttribute('Type');
             $target = (string) $node->getAttribute('Target');
@@ -157,6 +158,7 @@ final class XlsxParser implements SourceParser
     private function worksheets(WorkbookArchive $archive, array $parts, ParseLimits $limits): array
     {
         $dateSystem = '1900';
+        $seenProperties = false;
         $sheets = [];
         $names = [];
         $identifiers = [];
@@ -173,9 +175,10 @@ final class XlsxParser implements SourceParser
             }
             if ($node->depth === 1 && $node->localName === 'workbookPr') {
                 $date1904 = $node->getAttribute('date1904');
-                if (! in_array($date1904, [null, '0', 'false', '1', 'true'], true)) {
+                if ($seenProperties || ! in_array($date1904, [null, '0', 'false', '1', 'true'], true)) {
                     throw new ParseException(ParsingFailure::Malformed);
                 }
+                $seenProperties = true;
                 $dateSystem = in_array($date1904, ['1', 'true'], true) ? '1904' : '1900';
             }
             if ($node->depth !== 2 || ! $inSheets || $node->localName !== 'sheet') {

@@ -78,6 +78,7 @@ it('rejects malformed, non UTF-8 and oversized CSV while preserving no partial p
     'oversized record' => ["h\na,b,c", new ParseLimits(recordBytes: 4), ParsingFailure::Limit],
     'oversized width' => ["h\na,b", new ParseLimits(columns: 1), ParsingFailure::Limit],
     'record count' => ["h\na\nb", new ParseLimits(records: 2), ParsingFailure::Limit],
+    'null byte' => ["h\na\0b\n", new ParseLimits, ParsingFailure::InvalidEncoding],
 ]);
 
 it('extracts XLSX typed cells and exact numeric XML without collapsing sparse positions', function (): void {
@@ -143,7 +144,33 @@ it('rejects unsupported workbook structures and enforces ZIP and XML budgets', f
     'malformed worksheet' => [['xl/worksheets/sheet1.xml' => '<worksheet xmlns="'.Workbook::NS.'"><sheetData></worksheet>'], new ParseLimits, ParsingFailure::Malformed],
     'shared string limit' => [[], new ParseLimits(sharedStrings: 1), ParsingFailure::Limit],
     'worksheet dimensions' => [['xl/worksheets/sheet1.xml' => Workbook::sheet('<row r="100001"/>')], new ParseLimits, ParsingFailure::Limit],
+    'invalid shared-string index' => [['xl/worksheets/sheet1.xml' => Workbook::sheet(Workbook::HEADER.'<row r="2"><c t="s"><v>99</v></c></row>')], new ParseLimits, ParsingFailure::Malformed],
+    'unsupported cell type' => [['xl/worksheets/sheet1.xml' => Workbook::sheet(Workbook::HEADER.'<row r="2"><c t="unknown"><v>14</v></c></row>')], new ParseLimits, ParsingFailure::Unsupported],
+    'invalid date system' => [['xl/workbook.xml' => '<workbook xmlns="'.Workbook::NS.'"><workbookPr date1904="unknown"/></workbook>'], new ParseLimits, ParsingFailure::Malformed],
 ]);
+
+it('rejects ambiguous worksheet cells and workbook date metadata', function (array $overrides): void {
+    expect(fn () => parseSyntheticXlsx(Workbook::create(overrides: $overrides)))
+        ->toThrow(ParseException::class, ParsingFailure::Malformed->message());
+})->with([
+    'nested markup in a scalar' => [['xl/worksheets/sheet1.xml' => Workbook::sheet(Workbook::HEADER.'<row r="2"><c r="A2"><v>12<unexpected/>34</v></c></row>')]],
+    'duplicate workbook properties' => [['xl/workbook.xml' => '<workbook xmlns="'.Workbook::NS.'" xmlns:r="'.Workbook::REL.'"><workbookPr date1904="0"/><workbookPr date1904="1"/><sheets><sheet name="Ledger" sheetId="1" r:id="rId1"/></sheets></workbook>']],
+]);
+
+it('bounds workbook relationship metadata independently of the ZIP entry count', function (): void {
+    $relationships = '';
+    for ($index = 1; $index <= 9; $index++) {
+        $relationships .= '<Relationship Id="rel'.$index.'" Type="'.Workbook::REL.'/worksheet" Target="worksheets/sheet1.xml"/>';
+    }
+    $workbook = Workbook::create(overrides: [
+        'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="'.Workbook::PACKAGE.'">'.$relationships.'</Relationships>',
+        'xl/workbook.xml' => '<workbook xmlns="'.Workbook::NS.'" xmlns:r="'.Workbook::REL.'"><sheets><sheet name="Ledger" sheetId="1" r:id="rel1"/></sheets></workbook>',
+        'xl/worksheets/sheet1.xml' => Workbook::sheet('<row><c t="inlineStr"><is><t>amount</t></is></c></row><row><c><v>12.34</v></c></row>'),
+    ]);
+
+    expect(fn () => parseSyntheticXlsx($workbook, limits: new ParseLimits(zipEntries: 8)))
+        ->toThrow(ParseException::class, ParsingFailure::Limit->message());
+});
 
 it('prunes abandoned private parser snapshots without removing held or recent files', function (): void {
     $root = sys_get_temp_dir().'/parser-spool-fixture-'.bin2hex(random_bytes(8));
