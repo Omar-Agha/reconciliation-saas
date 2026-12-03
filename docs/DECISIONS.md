@@ -201,6 +201,14 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Limits** — Setup suggestions are read on demand. Raw previews show ten rows per server page and mapped samples evaluate five rows. Full validation remains the authority for readiness. Prepared correction requires a separate product decision.
 
+## D020 · Protect ingestion evidence and scheduler recovery
+
+**Decision.** Prevent direct deletion of a registered import batch in PostgreSQL, including before it has child evidence. Reject ambiguous workbook date metadata and scalar cells with child markup, and cap each parsed relationship list at the existing ZIP entry limit. Give the three durable dispatch sweeps a three-minute overlap mutex.
+
+**Rationale.** Before source rows exist, a deleted batch row leaves a registered original eligible for orphan cleanup. Imported workbook structure needs a single financial interpretation and bounded in-memory metadata. An abandoned scheduler mutex previously lasted up to 24 hours, even though PostgreSQL dispatch reservations expire after two minutes.
+
+**Consequences.** The retention trigger adds protection without rewriting records. XLSX hardening applies to upcoming parses and leaves historical snapshots and parser signatures intact. The new scheduler timeout is bounded and the existing PostgreSQL reservation and lease checks remain authoritative across overlapping sweeps. Future retention workflows require an explicit architectural decision. See the [Phase 2.6 findings](PHASE-2.6-REVIEW.md#findings-and-remediation).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
