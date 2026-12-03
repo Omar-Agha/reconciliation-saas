@@ -172,6 +172,22 @@ it('bounds workbook relationship metadata independently of the ZIP entry count',
         ->toThrow(ParseException::class, ParsingFailure::Limit->message());
 });
 
+it('rejects external workbook relationship mode in setup inspection and parsing', function (): void {
+    $parts = ['xl/_rels/workbook.xml.rels' => '<Relationships xmlns="'.Workbook::PACKAGE.'">'
+        .'<Relationship Id="rId1" Type="'.Workbook::REL.'/worksheet" Target="worksheets/sheet1.xml" TargetMode="External"/>'
+        .'</Relationships>'];
+
+    $inspection = Workbook::create(overrides: $parts);
+    try {
+        expect(fn () => (new XlsxParser)->inspect($inspection, new ParseLimits))
+            ->toThrow(ParseException::class, ParsingFailure::Unsupported->message());
+    } finally {
+        fclose($inspection);
+    }
+    expect(fn () => parseSyntheticXlsx(Workbook::create(overrides: $parts)))
+        ->toThrow(ParseException::class, ParsingFailure::Unsupported->message());
+});
+
 it('prunes abandoned private parser snapshots without removing held or recent files', function (): void {
     $root = sys_get_temp_dir().'/parser-spool-fixture-'.bin2hex(random_bytes(8));
     config(['ingestion.parser_snapshot_root' => $root]);

@@ -7,10 +7,9 @@ namespace App\Modules\Ingestion\Validation;
 use App\Modules\Ingestion\Enums\ValidationDiagnostic as Issue;
 
 /**
- * @phpstan-type SourceCell array{column:int,type:string,value:?string,style?:int}
- * @phpstan-type Diagnostic array{code:string,severity:string,field:?string,column:?int}
+ * @phpstan-import-type Diagnostic from FinancialRowEvaluator
  */
-final readonly class FinancialRowValidator
+final readonly class FinancialRowValidator implements FinancialRowEvaluator
 {
     public const VERSION = 1;
 
@@ -29,10 +28,6 @@ final readonly class FinancialRowValidator
         $this->dates = new FinancialDates($settings['date_format'], $settings['date_system'], $settings['timezone_transitions'] ?? []);
     }
 
-    /**
-     * @param  list<SourceCell>  $cells
-     * @return array{values:array<string,mixed>,issues:list<Diagnostic>,errors:int,warnings:int}
-     */
     public function interpret(array $cells, bool $isRepeatedId = false): array
     {
         $positions = array_column($cells, null, 'column');

@@ -7,18 +7,18 @@ namespace App\Modules\Ingestion\Queries;
 use App\Models\User;
 use App\Modules\Ingestion\Mapping\ColumnMapping;
 use App\Modules\Ingestion\Models\ImportRow;
-use App\Modules\Ingestion\Validation\FinancialRowValidator;
+use App\Modules\Ingestion\Validation\FinancialEvaluators;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * @phpstan-import-type Diagnostic from FinancialRowValidator
+ * @phpstan-import-type Diagnostic from \App\Modules\Ingestion\Validation\FinancialRowEvaluator
  *
  * @phpstan-type MappedSample array{fields:list<string>,rows:list<array{position:int,values:array<string,mixed>,missing:list<string>,issues:list<Diagnostic>,errors:int,warnings:int}>}
  */
 final readonly class ImportPreviewQuery
 {
-    public function __construct(private ImportBatchQuery $batches) {}
+    public function __construct(private ImportBatchQuery $batches, private FinancialEvaluators $evaluators) {}
 
     /** @return Paginator<int,ImportRow> */
     public function source(User $actor, int $batchId): Paginator
@@ -39,7 +39,8 @@ final readonly class ImportPreviewQuery
         Gate::forUser($actor)->authorize('validateImport', $batch);
         abort_if($batch->published_revision === null, 404);
         $mapping = ColumnMapping::make($configuration, $batch);
-        $evaluator = new FinancialRowValidator($mapping->bindings, $mapping->effectiveSettings($batch->dataSource()->firstOrFail(), $batch, []));
+        $settings = $mapping->effectiveSettings($batch->dataSource()->firstOrFail(), $batch, []);
+        $evaluator = $this->evaluators->resolve($this->evaluators->currentVersion(), $mapping->bindings, $settings);
 
         $rows = ImportRow::query()->published($batch->organization_id, $batch->id)->orderBy('source_position')->limit(5)->get()
             ->map(static function (ImportRow $row) use ($evaluator, $mapping): array {

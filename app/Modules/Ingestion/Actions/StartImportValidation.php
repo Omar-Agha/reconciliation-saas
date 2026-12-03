@@ -15,7 +15,7 @@ use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Models\ImportValidation;
 use App\Modules\Ingestion\Models\MappingTemplate;
 use App\Modules\Ingestion\Models\MappingVersion;
-use App\Modules\Ingestion\Validation\FinancialRowValidator;
+use App\Modules\Ingestion\Validation\FinancialEvaluators;
 use App\Modules\Tenancy\Enums\OrganizationPermission;
 use App\Modules\Tenancy\Models\Organization;
 use App\Modules\Tenancy\OrganizationAccess;
@@ -25,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class StartImportValidation
 {
-    public function __construct(private OrganizationAccess $access, private RecordAuditEvent $audit) {}
+    public function __construct(private OrganizationAccess $access, private RecordAuditEvent $audit, private FinancialEvaluators $evaluators) {}
 
     /** @param array<string,mixed>|null $inlineMapping @param array<string,mixed> $overrides */
     public function execute(User $actor, int $batchId, string $requestKey, ?int $mappingVersionId = null, ?array $inlineMapping = null, array $overrides = []): ImportValidation
@@ -69,7 +69,7 @@ final readonly class StartImportValidation
             $validation->mapping_version_id = $mappingVersionId;
             $validation->inline_mapping = $inline;
             $validation->effective_settings = $effective;
-            $validation->validator_version = FinancialRowValidator::VERSION;
+            $validation->validator_version = $this->evaluators->currentVersion();
             $validation->request_key = $requestKey;
             $validation->request_hash = $hash;
             $validation->status = ValidationStatus::Pending;

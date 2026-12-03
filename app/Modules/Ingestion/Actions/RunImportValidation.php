@@ -14,8 +14,7 @@ use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Models\ImportRow;
 use App\Modules\Ingestion\Models\ImportValidation;
 use App\Modules\Ingestion\Models\ImportValidationError;
-use App\Modules\Ingestion\Models\MappingVersion;
-use App\Modules\Ingestion\Validation\FinancialRowValidator;
+use App\Modules\Ingestion\Validation\FinancialEvaluators;
 use App\Modules\Ingestion\Validation\ImportValidationException;
 use App\Modules\Ingestion\Validation\RepeatedSourceIdentifiers;
 use App\Modules\Ingestion\Validation\ValidationWork;
@@ -38,6 +37,7 @@ final readonly class RunImportValidation
         private TenantContext $context,
         private RecordAuditEvent $audit,
         private RepeatedSourceIdentifiers $repeated,
+        private FinancialEvaluators $evaluators,
     ) {}
 
     /** @return Metrics|null */
@@ -109,7 +109,7 @@ final readonly class RunImportValidation
         $deadline = $started + ((int) config('ingestion.validation.seconds')) * 1_000_000_000;
         $chunk = (int) config('ingestion.validation.chunk_rows');
         $expected = $batch->parser_metadata['record_count'] ?? null;
-        if ($validation->validator_version !== FinancialRowValidator::VERSION || ! is_int($expected)) {
+        if (! is_int($expected)) {
             throw new ImportValidationException(ValidationFailure::Contract);
         }
         if ($expected > config('ingestion.validation.max_rows')) {
@@ -119,11 +119,8 @@ final readonly class RunImportValidation
         $begin = hrtime(true);
         $settings = $validation->effective_settings;
         $detailLimit = $settings['diagnostic_limit'];
-        $configuration = $validation->inline_mapping ?? MappingVersion::query()
-            ->where('organization_id', $batch->organization_id)->where('data_source_id', $batch->data_source_id)
-            ->findOrFail($validation->mapping_version_id)->configuration;
-        $bindings = $configuration['bindings'];
-        $evaluator = new FinancialRowValidator($bindings, $settings);
+        $bindings = $this->evaluators->pinnedMapping($validation)['bindings'];
+        $evaluator = $this->evaluators->resolve($validation->validator_version, $bindings, $settings);
         $duplicates = $settings['stable_external_id'] ? $this->repeated->find($validation, $bindings['external_id']) : [];
         $read = hrtime(true) - $begin;
         $fencing = $diagnostics = $inspected = $valid = $invalid = $errors = $warnings = $retained = $lastId = 0;
