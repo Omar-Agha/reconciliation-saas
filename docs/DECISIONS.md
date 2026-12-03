@@ -209,6 +209,14 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Consequences.** The retention trigger adds protection without rewriting records. XLSX hardening applies to upcoming parses and leaves historical snapshots and parser signatures intact. The new scheduler timeout is bounded and the existing PostgreSQL reservation and lease checks remain authoritative across overlapping sweeps. Future retention workflows require an explicit architectural decision. See the [Phase 2.6 findings](PHASE-2.6-REVIEW.md#findings-and-remediation).
 
+## D021 · Resolve the historical evaluator explicitly
+
+**Decision.** Retain financial evaluators by version. New validation requests pin the configured current implementation. Workers, retries and the Prepared reader resolve the exact stored version. An unavailable version fails with `validation_contract`. Keep the version 1 evaluator and its behavioral dependencies available for historical evidence.
+
+**Rationale.** Published rows, mappings and effective settings retain the inputs required for replay. Persisting another collection of interpreted records during ingestion would duplicate sensitive evidence and introduce another retention surface.
+
+**Consequences.** A semantics change requires a new evaluator version. A refactor can retain its number only after equivalence is established against golden and integration fixtures. This rule applies to exact decimal and date helpers, timezone and day-system interpretation, direction and identifier rules, repeated identifier selection and mapping input semantics. Retain older implementations for as long as evidence references them. Deploy a new implementation before making it current, and include all referenced versions in any rollback build. The Prepared reader checks the active tenant member's original-evidence permission and uses the pinned mapping, effective settings and passed validation without consulting current source defaults. See the [closure review](PHASE-2.6.1-REVIEW.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
