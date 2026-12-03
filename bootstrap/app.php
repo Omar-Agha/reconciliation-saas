@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ScopeTemporaryUploads;
 use App\Modules\IdentityAccess\Console\ProvisionPlatformAdministrator;
 use App\Modules\Ingestion\Console\DispatchPendingEvidenceChecks;
 use App\Modules\Ingestion\Console\DispatchPendingImportParses;
@@ -19,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [AuthenticateSession::class, HandleInertiaRequests::class]);
+        $middleware->web(append: [AuthenticateSession::class, ScopeTemporaryUploads::class, HandleInertiaRequests::class]);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->trustHosts(at: fn () => [
             '^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST), '/').'$',

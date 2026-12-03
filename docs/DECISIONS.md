@@ -189,6 +189,18 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Alternatives and limits** — An allowlisted strict format set avoids free-form date rules and locale inference. Local timestamp interpretation uses captured transitions across 1900–2199. Whole-day workbook serials are the supported Excel date mode. Validation reuses the batch's existing physical lease columns and deterministically restarts pending scans after a failed attempt. Exact totals survive the bounded diagnostic detail cap. Corrections to Prepared evidence require separate approval.
 
+## D019 · Persisted customer ingestion and bounded previews
+
+**Status** — Implemented in Phase 2.5.
+
+**Decision** — Use a tenant-scoped batch detail page to resume work, with Filament action dialogs and a page for each validation result. The UI obtains processing state from PostgreSQL while the dashboard uses actual tenant metrics. The scheduler and Horizon continue to drive jobs. Confirmation submits the exact displayed validation ID.
+
+**Rationale** — One transient wizard would lose the link between browser state and background work after navigation. A durable batch URL allows resumption, duplicate reuse, and historical review. Timed refresh is limited to the visible detail page during active work.
+
+**Evidence access** — Apply the existing Owner/Admin original evidence permission to raw header/cell previews and bounded mapped samples. Analysts map by position and can use compatible versions. Known members with financial-record read access can inspect counts and value-free diagnostics. Browser temporary uploads are actor-scoped, non-serving and expiring. The original download endpoint keeps its existing authorization and audit.
+
+**Limits** — Setup suggestions are read on demand. Raw previews show ten rows per server page and mapped samples evaluate five rows. Full validation remains the authority for readiness. Prepared correction requires a separate product decision.
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

@@ -27,6 +27,18 @@ final readonly class FinancialDates
         $this->offsets = array_values(array_unique(array_column($transitions, 'offset')));
     }
 
+    /** @return array<string, string> */
+    public static function formatOptions(bool $workbook): array
+    {
+        $formats = [...self::DATE_FORMATS, ...self::LOCAL_FORMATS, self::OFFSET_FORMAT];
+        $options = array_combine($formats, $formats);
+        if ($workbook) {
+            $options['excel_serial'] = __('Excel date serial (whole days)');
+        }
+
+        return $options;
+    }
+
     public static function supports(string $format): bool
     {
         return in_array($format, [...self::DATE_FORMATS, ...self::LOCAL_FORMATS, self::OFFSET_FORMAT, 'excel_serial'], true);

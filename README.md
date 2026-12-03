@@ -54,6 +54,21 @@ For synthetic organizations, four tenant roles, a multi-organization member, and
 php artisan db:seed --class=DevelopmentSeeder
 ```
 
+## Customer ingestion QA
+
+Open **Data Management → Imports** in the customer panel. Choose an active source, upload a fixture, configure parsing, and wait for Horizon to publish the rows. Map the positional columns, queue validation, and review the exact successful revision before confirming preparation. A batch URL resumes the last committed stage. Owners and Admins can also inspect raw values and download originals.
+
+Use the [manual ingestion QA fixtures](tests/Fixtures/Ingestion/manual/README.md) for CSV, worksheet selection, mapping compatibility, formula markers, and error correction. Keep both Horizon and the scheduler running. To exercise dispatch immediately in development, run the scheduler's `ingestion:parse-pending` and `ingestion:validate-pending` Artisan commands after the corresponding actions commit.
+
+Set PHP `upload_max_filesize` to at least the configured ingestion file limit and `post_max_size` above it for multipart overhead. Any HTTP server or proxy must permit that request size. For the default 25 MiB limit, a local development alternative to `artisan serve` is:
+
+```bash
+cd public
+php -d upload_max_filesize=25M -d post_max_size=26M -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+```
+
+The private Livewire upload disk is separate from original evidence. Its abandoned files expire after 24 hours and the scheduler sweeps them hourly.
+
 ## Verification commands
 
 Compose initializes a dedicated `reconciliation_test` database on its first start. Pest rebuilds that database during the suite. If using a separate PostgreSQL server, create `reconciliation_test` and grant the configured test user permission to migrate it. The tests reject other database names and cached configuration.

@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $uploaded_by_user_id
  * @property string $original_filename
  * @property ImportFileFormat $file_format
+ * @property CarbonImmutable $uploaded_at
  * @property int $file_size
  * @property string $file_sha256
  * @property string $storage_disk
@@ -121,6 +122,18 @@ final class ImportBatch extends Model
     public function validations(): HasMany
     {
         return $this->hasMany(ImportValidation::class)->where('organization_id', $this->organization_id);
+    }
+
+    /** @return BelongsTo<ImportValidation,$this> */
+    public function currentValidation(): BelongsTo
+    {
+        return $this->belongsTo(ImportValidation::class, 'current_validation_id');
+    }
+
+    /** @return BelongsTo<User,$this> */
+    public function confirmedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmed_by_user_id');
     }
 
     public function scheduleValidation(ImportValidation $validation): void

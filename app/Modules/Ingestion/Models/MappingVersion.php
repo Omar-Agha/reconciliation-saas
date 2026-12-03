@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Modules\Ingestion\Models;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * @property int $id
@@ -28,5 +30,17 @@ final class MappingVersion extends Model
     protected function casts(): array
     {
         return ['configuration' => 'array', 'created_at' => 'immutable_datetime'];
+    }
+
+    /** @return BelongsTo<MappingTemplate,$this> */
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(MappingTemplate::class, 'mapping_template_id');
+    }
+
+    /** @return BelongsTo<User,$this> */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
     }
 }

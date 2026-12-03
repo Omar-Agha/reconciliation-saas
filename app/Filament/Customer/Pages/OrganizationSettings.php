@@ -36,6 +36,11 @@ class OrganizationSettings extends Page
         return app(CustomerAccess::class)->allows(OrganizationPermission::ManageOrganization);
     }
 
+    public static function getNavigationGroup(): string
+    {
+        return __('Organization');
+    }
+
     public static function getNavigationLabel(): string|Htmlable
     {
         return __('Organization settings');

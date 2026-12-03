@@ -204,7 +204,7 @@ Phase 3 defines its own normalized transaction, currency metadata and exact mino
 
 ## Security and operations
 
-- Reuse `CustomerAccess`, `TenantContext`, and the existing permission enum. `ManageDataSources` governs source and reusable template writes. `ImportFinancialRecords` governs upload, file setup, inline mapping, validation, cancellation, retry and confirmation. `ViewFinancialRecords` governs source and import history. Original file downloads are restricted to organization Owners and Admins. Safe validation counts and diagnostics follow `ViewFinancialRecords`. Raw row access remains governed separately and is deferred with customer previews.
+- Reuse `CustomerAccess`, `TenantContext`, and the existing permission enum. `ManageDataSources` governs source and reusable template writes. `ImportFinancialRecords` governs upload, file setup, inline mapping, validation, cancellation, retry and confirmation. `ViewFinancialRecords` governs source and import history. Original file downloads are restricted to organization Owners and Admins. Safe validation counts and diagnostics follow `ViewFinancialRecords`. Raw row and mapped preview access uses the existing Owner/Admin original evidence permission.
 - Check permission in actions and scope lookups on full requests, Livewire actions, and downloads. Validate the source relationship as well as the organization. Composite FKs provide a second boundary for related records. Platform administrators receive no ingestion access by virtue of their platform role.
 - Generate private storage keys server-side with tenant prefixes and fresh opaque names. Use a dedicated private Laravel Storage disk without direct serving, starting with local storage. An S3-compatible disk can use the same authorized delivery contract when its driver is approved. Authorize streamed downloads per request and set attachment disposition with sanitized filenames. Protect temporary storage and clean abandoned objects only after proving the committed batch does not reference them. Coordinate cleanup with pending uploads via a grace period longer than the bounded registration window.
 - Validate type by allowed extension and actual structure. Treat the upload as untrusted through archive and XML parsing. Reject duplicate or unsafe entry paths, unsupported package parts and external references, and enforce expanded byte and structure limits during reading. Resolve worksheet parts within the archive. Keep external entity resolution, network fetch, macro handling, and formula evaluation disabled. Prefer streaming entry reads over extraction into a shared directory.
@@ -214,15 +214,21 @@ Phase 3 defines its own normalized transaction, currency metadata and exact mino
 
 ## Customer workflow
 
-| Step | Phase 2 outcome |
-| --- | --- |
-| Create a data source | An Owner or Admin names the account, sets classification and optional defaults, and maintains its archival status. |
-| Upload a file | The user selects an active source. Upload progress and an existing-batch link for identical files are visible. |
-| Inspect structure | A bounded sample, encoding or delimiter suggestions, sheet choice, header row and positional columns are available under the relevant permissions. |
-| Select or configure mapping | Reuse a compatible saved version or enter an inline mapping. Authorized administrators may publish a new reusable version. |
-| Preview mapped rows | Show exact amounts as strings, interpreted dates and currency, and source position. Keep the mapping and parser setup visible. |
-| Review validation | Show current status, blocking errors, warnings and exact counts. Offer permitted correction and retry paths. |
-| Confirm preparation | Confirm the current valid revision. The application records exactly what was prepared and who confirmed it. |
-| Inspect history | Show file metadata and authorized evidence, status, mapping version, and preparation outcome. Financial transaction results and cross-export deduplication become available in Phase 3. |
+The customer panel groups **Data sources**, **Imports**, and **Mapping templates** under **Data Management**. The dashboard and source details use tenant-scoped counts and the five most recent imports. Attention counts include Uploaded, Awaiting Mapping, Ready and Failed. Archived sources retain history. Source-specific upload URLs require an active source from the current organization and lock that source into the upload form.
 
-Implementation scope and verification criteria for 2.1–2.6 are in [Phase 2 status](PHASE-2-STATUS.md).
+| Step | Customer experience |
+| --- | --- |
+| Upload | Choose an active source or use **New import** from its details page. The form shows FilePond upload status. An exact duplicate opens the canonical batch from that source. |
+| Configure the parser | Open **Configure parser** to inspect supported CSV dialect hints or eligible workbook sheets once. Choose the CSV delimiter or sheet and confirm the header position. |
+| Wait for parsing | The batch page refreshes every five seconds while Parsing or Validating and the page is visible. The scheduler/Horizon own execution. Return directly to the import URL to resume. |
+| Inspect rows | Owners and Admins can open a ten-row source preview with positional headings, cell types, absent values, and inert formula markers. Long display values are shortened. Other permitted members see structural counts and safe diagnostics. |
+| Configure mapping | Bind required and optional fields by position with the approved amount, date, and currency settings. Evidence-authorized users can evaluate a five-row advisory sample in the mapping dialog. Full validation checks every row, including declared stable-ID conflicts. |
+| Manage templates | Owners and Admins create and archive templates for one source and publish immutable versions against a published import. The saved version selector lists active versions with a matching structure within that source. |
+| Review validation | Open a current or historical revision for pinned settings, totals, and paginated safe diagnostics. Filter by severity, field or code. A truncation banner explains omitted detail. Corrections submit a new validation. |
+| Confirm | Review the displayed successful revision and its captured interpretation. The confirmation carries that exact revision ID. Prepared details retain the actor and time. |
+
+Browser upload transport uses its own non-serving local disk, signed temporary file tokens, authenticated and verified endpoints, per-actor directories, configured file limits and throttling. FilePond previews are disabled. The backend still validates and registers the actual bytes. Committed uploads remove the temporary bytes, and the hourly sweep reclaims abandoned files after 24 hours. Original delivery continues through its authorized attachment endpoint.
+
+Read and write actions establish tenant context individually, including on Livewire updates. Source previews and samples are authorization-gated server reads. Header and cell content is escaped, and the preview result is generated on demand with a bounded page or sample. Owners and Admins can manage templates. Analysts can upload, configure and validate by position, then confirm. Viewers can inspect import and template metadata and safe diagnostics.
+
+See the [manual synthetic fixtures](../tests/Fixtures/Ingestion/manual/README.md) and [Phase 2 status](PHASE-2-STATUS.md) for reproduction and verification.

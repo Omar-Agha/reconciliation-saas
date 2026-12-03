@@ -7,6 +7,7 @@ namespace App\Modules\Ingestion\Models;
 use App\Modules\Ingestion\Enums\ValidationStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * @property int $id
@@ -45,5 +46,11 @@ final class ImportValidation extends Model
             'started_at' => 'immutable_datetime',
             'completed_at' => 'immutable_datetime',
         ];
+    }
+
+    /** @return BelongsTo<MappingVersion,$this> */
+    public function mappingVersion(): BelongsTo
+    {
+        return $this->belongsTo(MappingVersion::class);
     }
 }

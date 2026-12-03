@@ -1,0 +1,267 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Filament\Customer\Resources\ImportBatchResource\Pages\CreateImport;
+use App\Filament\Customer\Resources\ImportBatchResource\Pages\ListImports;
+use App\Filament\Customer\Resources\ImportBatchResource\Pages\ViewImport;
+use App\Filament\Customer\Resources\MappingTemplateResource\Pages\ViewMappingTemplate;
+use App\Models\User;
+use App\Modules\Audit\Enums\AuditAction;
+use App\Modules\Audit\Models\AuditEvent;
+use App\Modules\DataSources\Actions\ManageDataSources;
+use App\Modules\DataSources\Models\DataSource;
+use App\Modules\Ingestion\Actions\ManageMappingTemplates;
+use App\Modules\Ingestion\Actions\UploadImportBatch;
+use App\Modules\Ingestion\Enums\ImportBatchStatus;
+use App\Modules\Ingestion\Jobs\ParseImportBatch;
+use App\Modules\Ingestion\Jobs\ValidateImportBatch;
+use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Models\MappingVersion;
+use App\Modules\Ingestion\Queries\IngestionOverviewQuery;
+use App\Modules\Ingestion\Storage\PruneTemporaryUploads;
+use App\Modules\Tenancy\Enums\OrganizationRole;
+use App\Modules\Tenancy\TenantContext;
+use Filament\Facades\Filament;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Livewire;
+use Tests\Fixtures\Ingestion\PublishedImport;
+use Tests\Fixtures\Ingestion\Workbook;
+
+const UI_LEDGER = "date,amount,currency,id\n2026-02-14,12.3400,USD,0001\n";
+
+beforeEach(function (): void {
+    Storage::fake('ingestion');
+});
+
+function ingestionPanelActor(User $actor, DataSource $source): void
+{
+    test()->actingAs($actor);
+    Filament::setCurrentPanel(Filament::getPanel('customer'));
+    Filament::setTenant($source->organization);
+}
+
+/** @return array{User,DataSource} */
+function ingestionPanelSource(): array
+{
+    $owner = User::factory()->create();
+    $source = DataSource::factory()->for(createTestOrganization($owner))->create(['name' => 'Synthetic Orders']);
+
+    return [$owner, $source];
+}
+
+function runCustomerStage(ImportBatch $batch, string $stage): void
+{
+    $batch->refresh();
+    Bus::dispatchSync(match ($stage) {
+        'parse' => new ParseImportBatch($batch->organization_id, $batch->id, $batch->processing_revision),
+        'validate' => new ValidateImportBatch($batch->organization_id, $batch->id, $batch->processing_revision),
+    });
+}
+
+function exampleMappingState(array $bindings = []): array
+{
+    return ['bindings' => $bindings + ['transaction_date' => 1, 'amount' => 2, 'currency' => 3],
+        'currency_mode' => 'mapped', 'settings' => ['date_format' => 'Y-m-d', 'amount_mode' => 'signed',
+            'positive_direction' => 'credit', 'decimal_separator' => '.']];
+}
+
+it('opens source-specific upload with a locked source and reuses canonical evidence', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $other = DataSource::factory()->for($source->organization)->create();
+    ingestionPanelActor($owner, $source);
+    expect(fn () => Livewire::test(CreateImport::class, ['source' => (string) $source->id])->set('sourceId', $other->id))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+
+    Livewire::test(CreateImport::class, ['source' => (string) $source->id])
+        ->set('data.file', [UploadedFile::fake()->createWithContent('invalid.csv', "\0\x01")])
+        ->call('create')->assertHasFormErrors(['file']);
+
+    Livewire::test(CreateImport::class, ['source' => (string) $source->id])
+        ->set('data.file', [UploadedFile::fake()->createWithContent('orders.csv', UI_LEDGER)])
+        ->call('create')->assertHasNoFormErrors();
+    $batch = ImportBatch::query()->sole();
+    expect($batch->data_source_id)->toBe($source->id);
+    Livewire::test(CreateImport::class)
+        ->fillForm(['data_source_id' => $source->id])
+        ->set('data.file', [UploadedFile::fake()->createWithContent('copy.csv', UI_LEDGER)])
+        ->call('create')->assertRedirect('/app/'.$source->organization_id.'/imports/'.$batch->id);
+    expect(ImportBatch::count())->toBe(1)
+        ->and(AuditEvent::query()->where('action', AuditAction::ImportBatchCreated->value)->count())->toBe(1);
+});
+
+it('queues parsing and validation through actions and resumes on fresh requests', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = app(UploadImportBatch::class)->execute($owner, $source->organization_id, $source->id,
+        UploadedFile::fake()->createWithContent('orders.csv', UI_LEDGER))->batch;
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])
+        ->callAction('parser', data: ['header' => 1, 'delimiter' => ','])->assertHasNoActionErrors();
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Parsing);
+    $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()->assertSee('wire:poll.5s.visible', false);
+    runCustomerStage($batch, 'parse');
+    Livewire::test(ViewImport::class, ['record' => $batch->id])
+        ->assertSee('Awaiting mapping')->callAction('mapping', data: exampleMappingState())->assertHasNoActionErrors();
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Validating);
+    runCustomerStage($batch, 'validate');
+    $validation = $batch->refresh()->current_validation_id;
+    Livewire::test(ViewImport::class, ['record' => $batch->id])
+        ->callAction('confirmImport', arguments: ['validation' => $validation])->assertHasNoActionErrors()
+        ->assertRedirect('/app/'.$source->organization_id.'/imports/'.$batch->id);
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Prepared);
+    $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()
+        ->assertSee('Preparation details')->assertDontSee('Confirm preparation')->assertDontSee('wire:poll.5s.visible', false);
+    $this->get('/app/'.$source->organization_id.'/data-sources/'.$source->id)->assertOk()->assertSee('Source import history')->assertSee('orders.csv');
+});
+
+it('shows eligible worksheets and parses the explicit selection', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $workbook = Workbook::create(multiple: true);
+    try {
+        $batch = app(UploadImportBatch::class)->execute($owner, $source->organization_id, $source->id,
+            new UploadedFile(stream_get_meta_data($workbook)['uri'], 'ledger.xlsx', test: true))->batch;
+    } finally {
+        fclose($workbook);
+    }
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('parser')->assertSet('setup.worksheets', ['Ledger', 'Other'])
+        ->fillForm(['header' => 1, 'worksheet' => 'Other'])->callMountedAction()->assertHasNoActionErrors();
+    runCustomerStage($batch, 'parse');
+    expect($batch->refresh()->parser_metadata['worksheet']['name'])->toBe('Other');
+});
+
+it('bounds preview rows and escapes untrusted source data for evidence readers', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $csv = "date,amount,currency,<em>header</em>\n";
+    for ($i = 1; $i <= 12; $i++) {
+        $csv .= '2026-02-14,12.34,USD,<script>fixtureRow'.$i."end</script>\n";
+    }
+    $batch = PublishedImport::create($owner, $source, $csv);
+    $analyst = User::factory()->create();
+    $viewer = User::factory()->create();
+    addTestMember($source->organization, $analyst, OrganizationRole::Analyst);
+    addTestMember($source->organization, $viewer, OrganizationRole::Viewer);
+    $path = '/app/'.$source->organization_id.'/imports/'.$batch->id.'?source=1';
+    $this->actingAs($owner)->get($path)->assertOk()->assertSee('<script>fixtureRow1end</script>')
+        ->assertDontSee('<script>fixtureRow1end</script>', false)->assertDontSee('fixtureRow11end');
+    $this->get($path.'&rows=2')->assertOk()->assertSee('fixtureRow11end');
+    foreach ([$analyst, $viewer] as $actor) {
+        $this->actingAs($actor)->get($path)->assertOk()->assertSee('Raw cell values and header labels require original evidence access')
+            ->assertDontSee('fixtureRow1end')->assertDontSee('<em>header</em>');
+        $this->get('/app/'.$source->organization_id.'/import-batches/'.$batch->id.'/original')->assertForbidden();
+    }
+    $this->actingAs($owner)->get('/app/'.$source->organization_id.'/import-batches/'.$batch->id.'/original')->assertOk();
+});
+
+it('rejects foreign record routes and hides unauthorized actions while allowing tenant switching', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $foreignOrganization = createTestOrganization($owner, 'Foreign fixture');
+    $foreign = DataSource::factory()->for($foreignOrganization)->create();
+    $batch = PublishedImport::create($owner, $source, UI_LEDGER);
+    $different = PublishedImport::create($owner, $foreign, UI_LEDGER."2026-02-15,9,CAD,0002\n");
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ListImports::class)->assertCanSeeTableRecords([$batch])->assertCanNotSeeTableRecords([$different]);
+    $this->get('/app/'.$source->organization_id.'/imports/'.$different->id)->assertNotFound();
+    $this->get('/app/'.$source->organization_id.'/imports/create/source/'.$foreign->id)->assertNotFound();
+    ingestionPanelActor($owner, $foreign);
+    Livewire::test(ListImports::class)->assertCanSeeTableRecords([$different])->assertCanNotSeeTableRecords([$batch]);
+    $viewer = User::factory()->create();
+    addTestMember($source->organization, $viewer, OrganizationRole::Viewer);
+    ingestionPanelActor($viewer, $source);
+    $this->get('/app/'.$source->organization_id.'/imports/create')->assertForbidden();
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->assertActionHidden('mapping')->call('mountAction', 'mapping');
+    expect($batch->refresh()->current_validation_id)->toBeNull();
+    $platform = User::factory()->platformAdministrator()->create();
+    $this->actingAs($platform)->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertNotFound();
+});
+
+it('publishes a version, rejects reordered layouts, and uses the version for compatible imports', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, UI_LEDGER);
+    $incompatible = PublishedImport::create($owner, $source, "amount,date,currency,id\n12.34,2026-02-14,USD,0001\n");
+    $template = app(TenantContext::class)->runForMember($owner, $source->organization_id,
+        fn () => app(ManageMappingTemplates::class)->create($owner, $source->id, 'Reusable QA Mapping'));
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewMappingTemplate::class, ['record' => $template->id])->mountAction('publishVersion')
+        ->fillForm(['batch' => $batch->id])->fillForm(exampleMappingState())->callMountedAction()->assertHasNoActionErrors();
+    $version = MappingVersion::query()->sole();
+    expect($version->mapping_template_id)->toBe($template->id);
+    Livewire::test(ViewImport::class, ['record' => $incompatible->id])->callAction('savedMapping', data: ['version' => $version->id]);
+    expect($incompatible->refresh()->current_validation_id)->toBeNull();
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('savedMapping', data: ['version' => $version->id])->assertHasNoActionErrors();
+    expect($batch->refresh()->currentValidation->mapping_version_id)->toBe($version->id);
+});
+
+it('reports retained diagnostics, allows remapping, and rejects stale confirmation', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    config(['ingestion.validation.detail_rows' => 1]);
+    $batch = PublishedImport::create($owner, $source, "date,bad,currency,amount\n2026-02-14,invalid,USD,9.50\n2026-02-15,invalid,USD,10.00\n");
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: exampleMappingState());
+    runCustomerStage($batch, 'validate');
+    $previous = $batch->refresh()->current_validation_id;
+    $path = '/app/'.$source->organization_id.'/imports/'.$batch->id.'/validation/'.$previous;
+    $this->get($path.'?severity=error&field=amount&code=row.invalid_amount')->assertOk()
+        ->assertSee('Additional diagnostic details were omitted')->assertSee('row.invalid_amount')->assertSee('Source row 2')->assertDontSee('Source row 3');
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: exampleMappingState(['amount' => 4]));
+    runCustomerStage($batch, 'validate');
+    $current = $batch->refresh()->current_validation_id;
+    expect($current)->not->toBe($previous);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('confirmImport', arguments: ['validation' => $previous]);
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Ready);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('confirmImport', arguments: ['validation' => $current]);
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Prepared);
+});
+
+it('retains archived source history and resumes cancelled work', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, UI_LEDGER);
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('cancel');
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Cancelled);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('retry');
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::AwaitingMapping);
+    $unstarted = app(UploadImportBatch::class)->execute($owner, $source->organization_id, $source->id,
+        UploadedFile::fake()->createWithContent('unstarted.csv', UI_LEDGER."2026-02-15,9,CAD,0002\n"))->batch;
+    app(TenantContext::class)->runForMember($owner, $source->organization_id,
+        fn () => app(ManageDataSources::class)->archive($owner, $source->id));
+    $this->get('/app/'.$source->organization_id.'/imports/create/source/'.$source->id)->assertNotFound();
+    Livewire::test(ViewImport::class, ['record' => $unstarted->id])->assertActionHidden('parser');
+    Livewire::test(ViewImport::class, ['record' => $unstarted->id])->callAction('cancel');
+    Livewire::test(ViewImport::class, ['record' => $unstarted->id])->assertActionHidden('retry')
+        ->assertSee('Restore the data source before starting, resuming, or confirming this import.');
+    $this->get('/app/'.$source->organization_id.'/data-sources/'.$source->id)->assertOk()->assertSee('Total imports')->assertSee('ledger.csv')
+        ->assertDontSee('New import');
+    $this->get('/app/'.$source->organization_id)->assertOk()->assertSee('Active data sources')->assertSee('ledger.csv')->assertSee('Requires attention');
+});
+
+it('counts active sources and real stage totals only within the selected dashboard organization', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $foreign = DataSource::factory()->for(createTestOrganization($owner, 'Isolation QA'))->create();
+    $batch = PublishedImport::create($owner, $source, UI_LEDGER);
+    PublishedImport::create($owner, $foreign, UI_LEDGER);
+    $waiting = app(UploadImportBatch::class)->execute($owner, $source->organization_id, $source->id,
+        UploadedFile::fake()->createWithContent('next.csv', UI_LEDGER."2026-02-15,9,CAD,0002\n"))->batch;
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $waiting->id])->callAction('parser', data: ['header' => 1, 'delimiter' => ',']);
+    $overview = app(TenantContext::class)->runForMember($owner, $source->organization_id,
+        fn () => app(IngestionOverviewQuery::class)->forActor($owner));
+    expect($overview)->toMatchArray(['sources' => 1, 'total' => 2, 'attention' => 1, 'processing' => 1, 'prepared' => 0])
+        ->and($overview['recent']->modelKeys())->toBe([$waiting->id, $batch->id]);
+    $this->get('/app/'.$source->organization_id)->assertOk()->assertSee('next.csv')->assertSee('Requires attention');
+});
+
+it('keeps abandoned temporary upload cleanup outside the evidence disk', function (): void {
+    $temporary = Storage::fake('ingestion-temporary');
+    $temporary->put('uploads/1/old.csv', UI_LEDGER);
+    $temporary->put('uploads/2/recent.csv', UI_LEDGER);
+    Storage::disk('ingestion')->put('uploads/1/old.csv', UI_LEDGER);
+    touch($temporary->path('uploads/1/old.csv'), time() - 172800);
+    app(PruneTemporaryUploads::class)();
+    $temporary->assertMissing('uploads/1/old.csv');
+    $temporary->assertExists('uploads/2/recent.csv');
+    Storage::disk('ingestion')->assertExists('uploads/1/old.csv');
+});

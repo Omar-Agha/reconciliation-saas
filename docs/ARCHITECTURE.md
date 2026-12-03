@@ -91,6 +91,8 @@ Phase 2.3 freezes a tenant-authorized parser profile and retrieves a byte-count 
 
 Phase 2.4 adds source-specific immutable mapping versions and an inline alternative. An import validation pins the published parse, effective interpretation, diagnostic limit and validator version. The worker shares the existing batch revision and lease across parsing and validation. Source rows are read in bounded chunks, and only safe diagnostic codes are staged. PostgreSQL publishes the result and audit together, with a second explicit atomic transition to Prepared. The tenant-scoped read API exposes validation summaries and safe diagnostics. The [mapping and validation contract](INGESTION.md#mapping-and-validation) defines the Phase 3 evidence boundary.
 
+Phase 2.5 connects the application operations to customer Filament resources. The batch detail route derives stages and available actions from the committed batch. Livewire action arguments carry only the inputs needed by the backend, including the displayed revision on confirmation. The resource pages re-establish tenant scope for each action and query. Private temporary uploads, bounded raw previews, and safe diagnostic reads are separate access paths. The original delivery boundary and PostgreSQL state transitions remain shared with other entry points.
+
 ## Tenancy and access
 
 - Use a shared PostgreSQL database with a required `organization_id` on tenant-owned records. Accounts may belong to multiple organizations. Membership is unique within each user and organization pair, and tenant roles are attached to the membership.

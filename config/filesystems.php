@@ -47,6 +47,14 @@ return [
             'report' => false,
         ],
 
+        'ingestion-temporary' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/ingestion-temporary'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => false,
+        ],
+
         'ingestion' => [
             'driver' => 'local',
             'root' => storage_path('app/private/ingestion'),

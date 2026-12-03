@@ -42,6 +42,11 @@ class Invitations extends Page implements HasTable
         return app(CustomerAccess::class)->allows(OrganizationPermission::ManageMembers);
     }
 
+    public static function getNavigationGroup(): string
+    {
+        return __('Organization');
+    }
+
     public static function getNavigationLabel(): string|Htmlable
     {
         return __('Invitations');

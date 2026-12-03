@@ -1,0 +1,107 @@
+@php
+    use App\Filament\Customer\Ingestion\IngestionDisplay as Display;
+    use App\Filament\Customer\Resources\DataSourceResource;
+    use App\Filament\Customer\Resources\ImportBatchResource;
+    use App\Modules\Ingestion\Enums\ImportBatchStatus as Status;
+    $working = in_array($batch->status, [Status::Parsing, Status::Validating], true);
+    $counts = $batch->currentValidation?->summary;
+    $guidance = match ($batch->status) {
+        Status::Uploaded => __('Choose the parser settings to publish the source rows.'),
+        Status::Parsing => __('Parsing is queued or running in the background. You can leave this page and return later.'),
+        Status::AwaitingMapping => $counts && $counts['blocking_errors'] ? __('Review the blocking diagnostics, correct the mapping or upload corrected source data, and validate again.') : __('Choose which source positions supply each financial field.'),
+        Status::Validating => __('Validation is queued or running in the background. This page refreshes while work is active.'),
+        Status::Ready => __('Review the current successful validation before confirming preparation.'),
+        Status::Prepared => __('The source evidence and confirmed validation are preserved for later transaction creation and reconciliation.'),
+        Status::Failed => Display::failure($batch->failure_code),
+        Status::Cancelled => __('This import is paused. Resume it to continue with the retained source evidence.'),
+    };
+@endphp
+<x-filament-panels::page>
+    <div @if($working) wire:poll.5s.visible @endif style="display:grid;gap:1.5rem">
+        <x-filament::section :heading="__('Import progress')">
+            <div role="status" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
+                @if ($working) <x-filament::loading-indicator class="fi-size-sm" /> @endif
+                <x-filament::badge :color="Display::color($batch->status)">{{ Display::status($batch->status) }}</x-filament::badge>
+                <span>{{ $guidance }}</span>
+            </div>
+            @if (! $batch->dataSource?->isActive() && in_array($batch->status, [Status::Ready, Status::Uploaded, Status::Failed, Status::Cancelled], true))
+                <p style="margin-top:0.75rem">{{ __('Restore the data source before starting, resuming, or confirming this import.') }}</p>
+            @endif
+        </x-filament::section>
+
+        <x-filament::section :heading="__('File and source')">
+            <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:1rem">
+                <div><dt>{{ __('Data source') }}</dt><dd><x-filament::link :href="DataSourceResource::getUrl('view', ['record' => $batch->data_source_id])">{{ $batch->dataSource?->name }}</x-filament::link></dd></div>
+                <div><dt>{{ __('Format') }}</dt><dd>{{ strtoupper($batch->file_format->value) }}</dd></div>
+                <div><dt>{{ __('File size') }}</dt><dd>{{ \Illuminate\Support\Number::fileSize($batch->file_size, 1) }}</dd></div>
+                <div><dt>{{ __('Uploaded by') }}</dt><dd>{{ $batch->uploadedBy?->name }} · {{ $batch->uploaded_at->format('Y-m-d H:i T') }}</dd></div>
+                @if($batch->published_revision !== null)
+                    <div><dt>{{ __('Published rows') }}</dt><dd>{{ number_format($batch->parser_metadata['record_count'] ?? 0) }}</dd></div>
+                    <div><dt>{{ __('Source columns') }}</dt><dd>{{ $batch->parser_metadata['column_count'] ?? 0 }}</dd></div>
+                @endif
+            </dl>
+        </x-filament::section>
+
+        @if ($batch->parser_config)
+            <x-filament::section :heading="__('Parsing configuration')" compact>
+                <p>{{ __('Header position :position', ['position' => $batch->parser_config['header']]) }}
+                    @if (isset($batch->parser_config['delimiter']))
+                        · {{ match ($batch->parser_config['delimiter']) { ',' => __('Comma delimiter'), ';' => __('Semicolon delimiter'), default => __('Tab delimiter') } }} · UTF-8
+                    @elseif($raw && isset($batch->parser_metadata['worksheet']['name']))
+                        · {{ __('Worksheet :name', ['name' => $batch->parser_metadata['worksheet']['name']]) }}
+                    @endif
+                </p>
+                @if (($batch->parser_metadata['warnings']['width_mismatch'] ?? 0) > 0)
+                    <p>{{ trans_choice(':count row has a different width from the header.|:count rows have a different width from the header.', $batch->parser_metadata['warnings']['width_mismatch']) }}</p>
+                @endif
+                @if (($batch->parser_metadata['warnings']['empty_data'] ?? 0) > 0)
+                    <p>{{ __('No data rows were published.') }}</p>
+                @endif
+            </x-filament::section>
+        @endif
+
+        @if ($batch->published_revision !== null)
+            <x-filament::section id="source-preview" :heading="__('Source preview')">
+                @if (! $raw)
+                    <p>{{ __('Your role can review import metadata and validation diagnostics. Raw cell values and header labels require original evidence access.') }}</p>
+                @elseif ($rows === null)
+                    <x-filament::button tag="a" color="gray" :href="ImportBatchResource::getUrl('view', ['record' => $batch, 'source' => 1]).'#source-preview'">
+                        {{ __('Show source rows') }}
+                    </x-filament::button>
+                @else
+                    @include('filament.customer.ingestion.source-rows')
+                @endif
+            </x-filament::section>
+        @endif
+
+        <x-filament::section id="validation-history" :heading="__('Validation history')">
+            @if ($history === null || $history->isEmpty())
+                <p>{{ __('A validation revision appears here when a mapping is submitted.') }}</p>
+            @else
+                <ul role="list" style="display:grid;gap:0.75rem">
+                    @foreach ($history as $revision)
+                        <li style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap">
+                            <x-filament::link :href="ImportBatchResource::getUrl('validation', ['record' => $batch, 'validation' => $revision])">{{ __('Revision :revision', ['revision' => $revision->revision]) }}</x-filament::link>
+                            <x-filament::badge color="gray">{{ Display::outcome($revision->status) }}</x-filament::badge>
+                            <span>{{ Display::mappingName($revision) }}</span>
+                            @if ($revision->id === $batch->current_validation_id)<x-filament::badge>{{ __('Current') }}</x-filament::badge>@endif
+                            @if ($revision->summary)
+                                <span>{{ trans_choice(':count blocking error|:count blocking errors', $revision->summary['blocking_errors']) }}</span>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+                @include('filament.customer.ingestion.pager', ['paginator' => $history, 'label' => __('Validation history pages')])
+            @endif
+        </x-filament::section>
+
+        @if ($batch->confirmed_at)
+            <x-filament::section :heading="__('Preparation details')">
+                <p>{{ __('Confirmed by :actor on :date.', ['actor' => $batch->confirmedBy?->name, 'date' => $batch->confirmed_at->format('Y-m-d H:i T')]) }}</p>
+                @if ($batch->currentValidation)
+                    <p>{{ __('Confirmed revision :revision', ['revision' => $batch->currentValidation->revision]) }} · {{ Display::mappingName($batch->currentValidation) }}</p>
+                @endif
+            </x-filament::section>
+        @endif
+    </div>
+</x-filament-panels::page>

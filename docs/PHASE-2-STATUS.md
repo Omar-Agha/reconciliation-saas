@@ -4,7 +4,7 @@
 
 Phase 1 was architecturally approved as stated in the Phase 2.0 brief. The verified application baseline is `5b81727`. At the start of this assignment, `HEAD` matched that commit and `AGENTS.md` contained an existing uncommitted recovery-guidance edit. The historical Phase 1 verification record lists 24 passing Pest tests. That suite was run during Phase 1.
 
-Phase 2.0 design was architecturally approved subject to the Phase 2.1 product decisions. Phase 2.1 is approved at `69f40a1`. Phase 2.4 is the active assignment. Phase 2.3 was architecturally approved at `dba65a6`, subject to the mapped formula rules. The existing `AGENTS.md` edit remains outside this assignment. See [Ingestion design](INGESTION.md) for the design and [Roadmap](ROADMAP.md) for the boundary with Phase 3.
+Phase 2.0 design was architecturally approved subject to the Phase 2.1 product decisions. Phase 2.1 is approved at `69f40a1`. Phase 2.5 is the active assignment. Phase 2.4 was architecturally approved at `c83213e`. Phase 2.3 was architecturally approved at `dba65a6`, subject to the mapped formula rules. The existing `AGENTS.md` edit remains outside this assignment. See [Ingestion design](INGESTION.md) for the design and [Roadmap](ROADMAP.md) for the boundary with Phase 3.
 
 ## Verification checkpoints
 
@@ -17,8 +17,8 @@ Phase 2.0 design was architecturally approved subject to the Phase 2.1 product d
 | 2.1 Data source domain and management | Complete, ready for architectural review | Additive migration applied. Focused Pest 11 passed, 91 assertions. Full Pest 35 passed, 271 assertions. Pint, Larastan, route listing, and Chrome customer workflows passed. |
 | 2.2 Private files and batch lifecycle | Complete, ready for architectural review | Additive migration applied. Focused Pest 17 passed, 154 assertions. Full Pest 52 passed, 426 assertions. Pint, Larastan, route listing, concurrent upload, fault recovery, live Horizon and Chrome original download checks passed. |
 | 2.3 CSV and XLSX parsing | Architecturally approved | Additive PostgreSQL migration, parser and lifecycle checks, live Horizon and both 100,000-record benchmarks passed. |
-| 2.4 Mapping and validation | Verified, ready for architectural review | Additive migration, focused and full Pest, static checks, live Horizon and both validation benchmarks passed. |
-| 2.5 Filament workflow | Not started | Pending |
+| 2.4 Mapping and validation | Architecturally approved | Additive migration, focused and full Pest, static checks, live Horizon and both validation benchmarks passed. |
+| 2.5 Filament workflow | Verified, ready for architectural review | 119 PostgreSQL-backed tests, static checks, production build, and Chrome scenarios A–G passed. |
 | 2.6 Integration and security verification | Not started | Pending |
 
 ## 2.1 · Data source domain and management
@@ -128,6 +128,39 @@ All mandatory Phase 2.4 checks passed. Validation restarts interrupted scans fro
 - **Invariants.** Navigation and server-side authorization agree. The UI shows the exact source position and current validation revision, and names preparation distinctly from financial normalization.
 - **Required tests and acceptance.** Exercise permitted and denied Filament actions with actual roles. Verify organization switching, guessed page or action IDs, escaped previews, a successful CSV or XLSX flow, invalid-row review, and historical mapping display. Direct requests, Livewire actions, and downloads apply the same authorization.
 - **Exclusions.** Platform access to evidence, normalized transaction screens, financial reports, and provider integrations.
+
+### Phase 2.5 implementation log
+
+- Baseline `c83213e` and the existing unstaged `AGENTS.md` edit verified. Phase 2.5 units cover authorized reads, navigation/upload, the saved-batch workflow, templates, validation and confirmation, dashboard and source views, automated checks, browser QA, and synthetic fixtures. Raw previews will use the existing Owner/Admin evidence permission. Other members retain metadata and safe diagnostic access according to their existing roles.
+
+- Navigation and upload. Registered eight customer import and mapping-template routes on installed Filament 5.12.4. Added the source-pinned and global upload forms, actor-scoped temporary disk, canonical duplicate redirect, and hourly orphan sweep.
+- Parser and processing. Added on-demand worksheet and delimiter inspection, header selection, and visible-page polling from committed batch state. Reused the Redis/Horizon dispatchers and backend retry and cancellation operations. Archived sources retain history and hide actions requiring an active source.
+- Preview and mapping. Added Owner/Admin source and advisory mapped preview queries, position-based inline mapping, and the saved-version selector. Added version and archive management through existing actions.
+- Validation and confirmation. Added paginated historical revisions, exact totals and truncation messages, safe filterable diagnostics, and exact-revision review. A browser screenshot exposed stale action buttons after confirmation. State changes now redirect to the canonical detail page, and Chrome verified that Prepared retains only its read actions.
+- Source details and dashboard. Added tenant-scoped source counts, recent imports, filtered histories, mapping links and permission-aware onboarding actions.
+- Fixtures and verification. Created eight synthetic inputs and a reproduction guide. Focused Pest passed 10 tests with 150 assertions, including the final archived-source checks. The full dedicated PostgreSQL suite passed 119 tests with 1,005 assertions. Pint, Larastan, Vue type checking and the Vite production build passed. Route and scheduler listings and actual Redis/Horizon execution were verified.
+
+### Phase 2.5 browser verification
+
+Chrome exercised the actual customer UI on isolated synthetic development records. The browser submitted the same signed Livewire requests as a customer. The registered pending-work dispatchers delivered committed jobs through local Redis to an active Horizon worker.
+
+| Scenario | Verified result |
+| --- | --- |
+| A · CSV | Uploaded from source details, selected the delimiter and header, parsed, mapped, previewed, validated and confirmed. The Prepared import appeared in source history. |
+| B · XLSX | Selected Ledger explicitly from a multi-sheet workbook. Horizon parsed and validated it, and confirmation recorded Prepared. |
+| C · Correction | Invalid dates and amounts appeared as blocking diagnostics. Confirmation was unavailable. Remapping and revalidation succeeded, while the first outcome remained readable in history. |
+| D · Mapping reuse | Created a reusable version during mapping. Applied it to the compatible follow-up. The reordered file offered no compatible version. |
+| E · Duplicate | Re-uploaded the same bytes. The browser opened the same Prepared batch and retained its evidence and workflow state. |
+| F · Authorization | Owner completed the workflow. Admin saw source evidence and downloaded the original bytes. Analyst could upload but saw metadata only for evidence, then became read-only after switching tenants through the menu. Viewer saw metadata and was denied upload. Foreign and platform-only accounts were denied the tenant URL. |
+| G · Resumption | Left a Parsing batch, returned through Imports, and observed its persisted stage before Horizon completion. The visible page refreshed to the next saved stage. |
+
+Captured the mapping dialog, Prepared import, blocking diagnostics, source history, and customer dashboard. The development database was preserved. The [manual fixture guide](../tests/Fixtures/Ingestion/manual/README.md) provides the eight synthetic source files and their expected mappings and outcomes.
+
+### Phase 2.5 acceptance and operating limits
+
+All mandatory Phase 2.5 checks passed. Phase 2.5 awaits architectural review before Phase 2.6.
+
+Source previews are capped at ten rows per server page. Advisory mapped previews evaluate five rows on demand. Diagnostics reflect the retained detail limit and carry the full totals. Browser upload limits also require matching PHP and HTTP request-size configuration. Production-load integration, wider workbook coverage and deployment-specific storage tests remain Phase 2.6 work. Preparation remains the Phase 3 input boundary.
 
 ## 2.6 · Integration and security verification
 

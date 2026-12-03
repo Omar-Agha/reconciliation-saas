@@ -48,6 +48,13 @@ final class DataSourceResource extends Resource
 
     protected static bool $isGloballySearchable = false;
 
+    protected static ?int $navigationSort = 10;
+
+    public static function getNavigationGroup(): string
+    {
+        return __('Data Management');
+    }
+
     public static function getModelLabel(): string
     {
         return __('Data source');
