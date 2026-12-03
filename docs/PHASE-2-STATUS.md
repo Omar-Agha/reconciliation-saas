@@ -16,7 +16,7 @@ Phase 2.0 design was architecturally approved subject to the Phase 2.1 product d
 | 2.0 Implementation checkpoints and documentation integration | Approved with product decisions | Verified local links and anchors, Markdown table shape and whitespace, all six checkpoints, all eight lifecycle states, and matching scope across the roadmap, architecture, domain and decisions. |
 | 2.1 Data source domain and management | Complete, ready for architectural review | Additive migration applied. Focused Pest 11 passed, 91 assertions. Full Pest 35 passed, 271 assertions. Pint, Larastan, route listing, and Chrome customer workflows passed. |
 | 2.2 Private files and batch lifecycle | Complete, ready for architectural review | Additive migration applied. Focused Pest 17 passed, 154 assertions. Full Pest 52 passed, 426 assertions. Pint, Larastan, route listing, concurrent upload, fault recovery, live Horizon and Chrome original download checks passed. |
-| 2.3 CSV and XLSX parsing | Not started | Pending |
+| 2.3 CSV and XLSX parsing | Verified, ready for architectural review | Additive PostgreSQL migration, parser and lifecycle checks, live Horizon and both 100,000-record benchmarks passed. |
 | 2.4 Mapping and validation | Not started | Pending |
 | 2.5 Filament workflow | Not started | Pending |
 | 2.6 Integration and security verification | Not started | Pending |
@@ -65,12 +65,34 @@ Phase 2.0 design was architecturally approved subject to the Phase 2.1 product d
 
 ## 2.3 · CSV and XLSX parsing
 
-- **Scope and dependencies.** Inspect and parse bounded CSV and a selected XLSX sheet, including lexical precision and reproducible source positions. Depends on 2.2, representative files, and approved initial parser limits and supported formats.
-- **Deliverables and database.** Add bounded parser adapters, inspection and parse jobs, `import_rows`, and the batch evidence and publication fields. Add a parser compatibility note for the chosen runtime. Use authorized fixture data.
-- **Invariants.** Preserve original bytes and positions, exact numeric text, and immutable published rows. Only successful parses publish. Redelivery cannot duplicate rows. Unsupported structure and resource limits produce safe failure codes.
-- **Required tests and acceptance.** Verify CSV quotes including multiline cells, BOM, encoding errors, ambiguous delimiter, duplicates and gaps in headers, and malformed framing. Verify sheet selection, sparse cells, stored decimal text, leading-zero identifiers, date system metadata, formula markers and invalid XLSX structure. Test archive and record limits, bounded staging, and worker interruption. Available fixtures publish inspectable source rows with stable provenance.
-- **Checkpoints within 2.3.** Record verified CSV parsing and publication first, then verify the XLSX lexical reader and the full parser failure and recovery cases. Record both before closing the assignment.
-- **Exclusions.** Mapped row validation and transaction creation. Avoid reader expansion beyond the supported workbook subset.
+### Phase 2.3 implementation and verification
+
+| Unit | Implementation | Evidence |
+| --- | --- | --- |
+| Baseline and dependency | Recovered `c6c4793` and preserved the existing `AGENTS.md` edit. Chose native PHP ZIP/XMLReader and strict CSV tokenization. | The locked OpenSpout 4.33.0 fixture returned a rounded float for the stored decimal and normalized scientific notation. Both readers retained the fixture's large integer value. Composer platform requirements passed. |
+| Database and domain | Added `2026_12_03_000600_add_source_row_publication`, `ImportRow`, tenant-qualified FK, unique positions, staging revision keys and PostgreSQL immutability triggers. | Applied only the additive migration to the existing PostgreSQL database. The dedicated test database exercised tenant linkage and published row and metadata immutability. |
+| CSV extraction | Added explicit comma, semicolon or tab and header profiles, bounded UTF-8 tokenization and exact positional strings. | Fixtures covered BOM, Unicode, quoted multiline cells, decimal lexemes, leading zeros, empty and missing fields, malformed quotes and limit violations. |
+| XLSX extraction | Added single visible sheet selection, sparse typed cells, exact number lexemes, style and date-system hints, and inert formula markers. | Fixtures exercised selection, shared and inline strings, numeric precision, formula cache suppression and header rejection, workbook structure, ZIP expansion and XML security limits. |
+| Security and resource limits | Reused evidence verification and parsed the same locked private snapshot. Added configurable parser limits and an hourly lock-aware spool sweep. | Missing and same-size corrupt originals failed safely. A snapshot fixture verified permissions and reclaiming an abandoned spool while preserving held and recent files. |
+| Lifecycle and authorization | Added setup inspection, import-authorized start, cancellation and profile-aware explicit retry. Redis transports tenant/batch/revision IDs. PostgreSQL owns state and claims. | Role, platform separation, archive and cross-tenant cases passed. Live Horizon published synthetic batch 9 in one attempt with two rows. `schedule:list` showed minute dispatch and hourly spool cleanup. |
+| Publication and recovery | Bounded staging followed by atomic batch metadata, revision, state and audit. Fixed lease and attempt token guard each write. | Independent PostgreSQL processes covered duplicate delivery, an expired live worker, forced termination and cancellation. Fault injection covered partial inserts, audit rollback, and exhaustion followed by explicit retry. |
+| Test and analysis | Added format fixtures and PostgreSQL workflow tests without changing earlier tests. | Focused suite passed 40 tests with 182 assertions. The complete suite passed 92 tests with 608 assertions. Pint and Larastan passed. |
+| Performance | Ran two synthetic five-column files, each with 100,000 inspected records including the header. | CSV and XLSX each produced 99,999 published rows within the 45-second application budget. Measurement details follow. |
+
+### Performance verification
+
+Measured on one local Apple Silicon development process using PHP 8.5.12 and Docker PostgreSQL 18. The workload used varied synthetic references, decimal amounts, dates, currency labels and descriptions. The extraction column excludes time spent committing row chunks. The processing total includes snapshot verification, insertion and publication. Maximum resident memory is from macOS `time -l`. PHP allocator peak was 52.5 MiB for each run.
+
+| Format | Original bytes | Extract | Insert chunks | Total processing | Peak RSS | Published rows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CSV | 6,177,774 | 2.97 s | 7.68 s | 10.73 s | 69.3 MiB | 99,999 |
+| XLSX | 3,898,392 | 14.03 s | 7.29 s | 21.44 s | 79.2 MiB | 99,999 |
+
+### Acceptance and remaining limits
+
+The Phase 2.3 acceptance criteria passed. The customer interface remains scheduled for Phase 2.5.
+
+Setup discovery is a read-only application action for structural hints. Persisted customer previews remain a later interface concern. The fixed lease replaces a worker heartbeat and restarts unpublished extraction on recovery. A process kill can leave private snapshots until an hourly sweep and staging until the next eligible lease claim. These windows preserve published and original evidence. The measured workload used representative narrow files and a single worker. Concurrency capacity, wider high-byte workloads and S3-compatible deployment measurements remain Phase 2.6 checks. Phase 2.4 requires separate architectural approval.
 
 ## 2.4 · Column mapping and validation
 
@@ -106,7 +128,7 @@ Phase 2.0 design was architecturally approved subject to the Phase 2.1 product d
 | 2.4 | Which date, amount and direction conventions are required? | All-or-nothing, immutable preparation is approved. Use strict formats and explicit currency and direction. |
 | Phase 3 | Which identifiers can be guaranteed unique by each source, and how should overlapping statements or conflicting values be resolved? Which currency codes and precisions are supported? | No deduplication by amount/date alone. Confirm source identity semantics and currency metadata before normalization. |
 
-## Progress log
+## Phase 2.0 progress log
 
 - Context review completed. Confirmed the available `ManageDataSources`, `ImportFinancialRecords`, and `ViewFinancialRecords` permissions, the explicit job tenant context, and the PostgreSQL transaction and audit patterns. Created this checkpoint. The approved application and pre-existing `AGENTS.md` edit are preserved.
 - Model and lifecycle drafted in `docs/INGESTION.md`. Reviewed the distinction between an immutable upload, a published row, a validation revision, and a retryable worker claim.

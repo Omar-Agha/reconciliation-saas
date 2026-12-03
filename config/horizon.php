@@ -32,7 +32,7 @@ return [
             'maxJobs' => 0,
             'memory' => 128,
             'tries' => 3,
-            'timeout' => 60,
+            'timeout' => 70,
             'nice' => 0,
         ],
     ],

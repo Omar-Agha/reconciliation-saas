@@ -77,7 +77,7 @@ The following paths describe implemented and future ownership. `app/Modules/` cu
 
 Use focused, typed actions for workflows and value objects for domain concepts with validation or arithmetic. Use backed PHP enums for stable states and protect state transitions in the owning module. Use Eloquent where it fits. Encapsulate repeated queries or business rules when doing so preserves a meaningful boundary. Use database transactions and constraints where consistency depends on multiple records or concurrent execution.
 
-## Proposed Phase 2 ingestion boundary
+## Phase 2 ingestion boundary
 
 Phase 2.0 proposes a Data Sources module for persistent source identity and defaults and an Ingestion module for private file evidence, exact-file identity, parsing, versioned mappings, and preparation. An import batch owns its evidence and workflow state. A source-specific template owns its immutable versions. Completed validation and preparation preserve their exact provenance. Phase 3 owns exact monetary conversion, financial transaction identity, and materialization.
 
@@ -86,6 +86,8 @@ Filament will delegate to tenant-scoped application actions using the existing m
 Phase 2.1 registers `DataSourceResource` at `/app/{tenant}/data-sources`. `CustomerAccess` establishes tenant context around the resource's policy checks, queries, and actions, including on Livewire requests. `DataSourceQuery` scopes list and detail queries. `ManageDataSources` checks membership and role again under the organization lock and locks the current row for updates, archive, or restore. Audit events commit in the same transaction. The schema provides `(organization_id, id)` as the future ingestion foreign-key target.
 
 Phase 2.2 uses a dedicated non-serving Laravel disk for original bytes and PostgreSQL for canonical batch identity. Registration follows verified storage completion. Writers and orphan cleanup coordinate through a per-object advisory lock. Upload and retry serialize with source archival. Owners, Admins, and Analysts can upload and manage batches, while Viewers can read scoped metadata. Original evidence download requires the distinct Owner/Admin permission and returns a verified private stream. The scheduler queues due integrity checks through Redis/Horizon. Recovery is fenced by revision. See [storage consistency and failure windows](INGESTION.md#phase-22-storage-consistency).
+
+Phase 2.3 freezes a tenant-authorized parser profile and retrieves a byte-count and SHA-256 verified private snapshot. Format adapters in `Ingestion/Parsing` emit positional source records. PostgreSQL stages them in bounded revision-scoped chunks. Short batch locks validate worker tokens before each write. Publication commits metadata, the visible revision, the Awaiting Mapping state and audit as one database operation. Tenant-qualified keys and triggers protect published rows and provenance. Redis/Horizon transports IDs only. The scheduler recovers missed dispatch or expired leases, and the private spool has its own lock-aware cleanup. See the [extraction and resource contract](INGESTION.md#parsing-and-inspection).
 
 ## Tenancy and access
 

@@ -6,6 +6,7 @@ namespace App\Modules\Ingestion\Storage;
 
 use App\Modules\Ingestion\Enums\EvidenceFailure;
 use App\Modules\Ingestion\Models\ImportBatch;
+use Closure;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
@@ -34,17 +35,21 @@ final class EvidenceStorage
         $this->verifyObject($batch->storage_disk, $batch->object_key, $batch->file_size, $batch->file_sha256);
     }
 
-    /** @return resource */
-    public function copyForDownload(ImportBatch $batch)
+    /**
+     * @param  (Closure(): void)|null  $checkpoint
+     * @param  resource|null  $copy
+     * @return resource
+     */
+    public function verifiedSnapshot(ImportBatch $batch, ?Closure $checkpoint = null, $copy = null)
     {
-        $copy = tmpfile();
+        $copy ??= tmpfile();
 
         if ($copy === false) {
             throw new EvidenceException(EvidenceFailure::Unreadable);
         }
 
         try {
-            $this->verifyObject($batch->storage_disk, $batch->object_key, $batch->file_size, $batch->file_sha256, $copy);
+            $this->verifyObject($batch->storage_disk, $batch->object_key, $batch->file_size, $batch->file_sha256, $copy, $checkpoint);
 
             if (! rewind($copy)) {
                 throw new EvidenceException(EvidenceFailure::Unreadable);
@@ -58,8 +63,11 @@ final class EvidenceStorage
         }
     }
 
-    /** @param resource|null $copy */
-    private function verifyObject(string $disk, string $key, int $size, string $sha256, $copy = null): void
+    /**
+     * @param  resource|null  $copy
+     * @param  (Closure(): void)|null  $checkpoint
+     */
+    private function verifyObject(string $disk, string $key, int $size, string $sha256, $copy = null, ?Closure $checkpoint = null): void
     {
         $adapter = $this->disk($disk);
 
@@ -78,7 +86,7 @@ final class EvidenceStorage
         }
 
         try {
-            EvidenceDigest::read($stream, $size, $copy)->assertMatches($size, $sha256);
+            EvidenceDigest::read($stream, $size, $copy, $checkpoint)->assertMatches($size, $sha256);
         } finally {
             fclose($stream);
         }

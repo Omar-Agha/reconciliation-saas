@@ -5,18 +5,24 @@ declare(strict_types=1);
 namespace App\Modules\Ingestion\Storage;
 
 use App\Modules\Ingestion\Enums\EvidenceFailure;
+use Closure;
 
 final readonly class EvidenceDigest
 {
     private function __construct(public int $bytes, public string $sha256) {}
 
-    /** @param resource $input @param resource|null $copy */
-    public static function read($input, int $maxBytes, $copy = null): self
+    /**
+     * @param  resource  $input
+     * @param  resource|null  $copy
+     * @param  (Closure(): void)|null  $checkpoint
+     */
+    public static function read($input, int $maxBytes, $copy = null, ?Closure $checkpoint = null): self
     {
         $hash = hash_init('sha256');
         $bytes = 0;
 
         while (! feof($input)) {
+            $checkpoint?->__invoke();
             $chunk = @fread($input, 65536);
 
             if ($chunk === false || ($chunk === '' && ! feof($input))) {

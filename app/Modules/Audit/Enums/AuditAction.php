@@ -22,6 +22,8 @@ enum AuditAction: string
     case DataSourceArchived = 'data_source.archived';
     case DataSourceRestored = 'data_source.restored';
     case ImportBatchCreated = 'import_batch.created';
+    case ImportBatchParsingStarted = 'import_batch.parsing_started';
+    case ImportBatchParsed = 'import_batch.parsed';
     case ImportBatchCancelled = 'import_batch.cancelled';
     case ImportBatchFailed = 'import_batch.failed';
     case ImportBatchRetried = 'import_batch.retried';
@@ -38,6 +40,8 @@ enum AuditAction: string
             self::MemberRemoved => ['member_user_id', 'role'],
             self::OwnershipTransferred => ['previous_owner_user_id', 'owner_user_id'],
             self::DataSourceUpdated => ['changed_fields'],
+            self::ImportBatchParsingStarted => ['parser_version'],
+            self::ImportBatchParsed => ['parser_version', 'record_count'],
             self::ImportBatchFailed => ['failure_code'],
             default => [],
         };

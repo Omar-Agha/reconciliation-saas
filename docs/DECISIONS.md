@@ -128,11 +128,11 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 ## D013 · Lossless and bounded file readers
 
-**Status** — Proposed in Phase 2.0. Feasibility and operating limits await 2.3 and 2.6 verification.
+**Status** — Implemented in Phase 2.3. Production workload sizing remains in Phase 2.6.
 
 **Decision** — Use bounded native PHP CSV reading and evaluate a read-only XLSX adapter on the PHP 8.4.1+ baseline. Require exact stored numeric text, stable row and cell positions, inert formula metadata, and enforceable stream and archive limits. Start with UTF-8 CSV and one eligible `.xlsx` worksheet per batch.
 
-**Rationale** — Exact numeric text preserves what the file supplied. A narrow parser contract supports bounded worker cost and verifiable provenance. The existing OpenSpout reader converts worksheet numeric values through floating point.
+**Rationale** — Exact numeric text preserves what the file supplied. A narrow parser contract supports bounded worker cost and verifiable provenance. An OpenSpout 4.33.0 fixture returned a rounded float for a stored decimal and normalized scientific notation. ZIP/XML extraction retained the original lexical representation.
 
 **Alternatives considered** — The locked OpenSpout dependency reduces installation needs if a supported lexical-value path can be verified. A full spreadsheet library offers more format coverage, with additional dependency and resource evaluation needed. See [Parsing and inspection](INGESTION.md#parsing-and-inspection) for references and provisional limits.
 
@@ -168,6 +168,16 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 **Rationale** — One database transaction can protect identity, lifecycle and the reference without implying atomicity with filesystem or object storage writes. A durable due time enables scheduled integrity checking after broker failure. Revisions fence stale jobs. Permission and checksum are verified before streaming a download, with an audit event for the authorized transfer attempt.
 
 **Alternatives considered** — Publishing a provisional batch before the write would require a separately visible staging lifecycle. A standalone file ledger would duplicate file identity for the initial one-batch-per-object design. Directly streaming unverified bytes could disclose data from a corrupt or replaced object. See [storage consistency and limitations](INGESTION.md#phase-22-storage-consistency).
+
+## D017 · Revision-scoped parse publication and snapshot recovery
+
+**Status** — Implemented in Phase 2.3.
+
+**Decision** — Publish one immutable source-row revision per import. Stage rows in bounded transactions and gate every write on a PostgreSQL lease token. Atomically update provenance and status with the completion audit. Use two-minute dispatch reservations for Redis delivery and a 120-second database lease for a maximum 60-second job. Recovery rebuilds staging with the same parser version and profile. Verified private local snapshots eliminate the gap between hashing and consuming the source.
+
+**Rationale** — One long parsing transaction would hold database resources while reading and decompressing. A short commit per chunk caps the write working set. PostgreSQL publication remains authoritative across worker death, broker redelivery and cancellation.
+
+**Alternatives and deviations** — A heartbeat and checkpoint resume were considered. A fixed lease covers the short worker deadline, and a bounded deterministic replay avoids storing tokenizer or ZIP positions. Setup inspection is an authorized read-only action that exposes options and shape hints. The worker validates the confirmed profile against verified bytes. Persisted inspection jobs and customer previews add queue state and sensitive copies, and remain deferred with the customer workflow. Native spool files are short-lived and lock-protected. Post-termination cleanup requires the hourly sweep.
 
 ## Open questions by phase
 

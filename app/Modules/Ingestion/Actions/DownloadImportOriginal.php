@@ -31,7 +31,7 @@ final readonly class DownloadImportOriginal
         return $this->context->runForMember($actor, $organizationId, function () use ($actor, $batchId): OriginalEvidenceDownload {
             $batch = $this->query->forActor($actor)->findOrFail($batchId);
             Gate::forUser($actor)->authorize('download', $batch);
-            $stream = $this->storage->copyForDownload($batch);
+            $stream = $this->storage->verifiedSnapshot($batch);
 
             try {
                 $this->access->mutate($actor, OrganizationPermission::DownloadOriginalEvidence, function (Organization $organization) use ($actor, $batch): void {
