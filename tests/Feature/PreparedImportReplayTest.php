@@ -20,6 +20,9 @@ use App\Modules\Ingestion\Validation\FinancialRowValidator;
 use App\Modules\Ingestion\Validation\ImportValidationException;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use App\Modules\Tenancy\TenantContext;
+use App\Modules\Transactions\Money\CurrencyCatalog;
+use App\Modules\Transactions\Money\Money;
+use App\Modules\Transactions\PreparedCivilDate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Bus;
@@ -210,4 +213,29 @@ it('rejects an otherwise successful revision with inconsistent published totals'
     });
     $prepared = prepareReplayImport($owner, $validation);
     expect(fn () => preparedReplayPage($owner, $prepared))->toThrow(ImportValidationException::class, 'validation_contract');
+});
+
+it('resolves Money from a Prepared timestamp using its historical civil date', function (): void {
+    $actor = User::factory()->create();
+    $organization = createTestOrganization($actor);
+    $source = DataSource::factory()->for($organization)->create();
+    $batch = PublishedImport::create($actor, $source, "datetime,amount,currency\n2026-09-17T00:15:00+05:30,-000150.2500,USD\n");
+
+    $validation = app(TenantContext::class)->runForMember($actor, $organization->id,
+        fn () => app(StartImportValidation::class)->execute($actor, $batch->id, (string) Str::uuid(), null, [
+            'bindings' => ['transaction_date' => 1, 'amount' => 2, 'currency' => 3],
+            'settings' => ['date_format' => 'Y-m-d\TH:i:sP', 'amount_mode' => 'signed', 'positive_direction' => 'credit'],
+        ]));
+    runReplayValidation($validation);
+    $prepared = prepareReplayImport($actor, $validation);
+
+    $values = preparedReplayPage($actor, $prepared)['rows'][0]['values'];
+    $civilDate = PreparedCivilDate::fromEvaluated($values['transaction_date']);
+    $currency = (new CurrencyCatalog)->resolve(1, $values['currency'], $civilDate);
+
+    expect($values['transaction_date'])->toBe(['kind' => 'timestamp', 'value' => '2026-09-16T18:45:00Z', 'offset_seconds' => 19800])
+        ->and($civilDate)->toBe('2026-09-17')
+        ->and($values['amount'])->toBe('-000150.2500')
+        ->and($values['direction'])->toBe('debit')
+        ->and(Money::fromDecimal($values['amount'], $currency)->minorUnits())->toBe(-15025);
 });

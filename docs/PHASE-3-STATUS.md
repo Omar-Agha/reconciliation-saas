@@ -4,7 +4,21 @@
 
 Phase 2, including Phase 2.6.1, is architecturally accepted for development as stated in the Phase 3.0 brief. The starting HEAD was `27c20df` on `main`, with historical evaluator resolution and Prepared replay in `655a980`. The [Phase 2.6.1 verification record](PHASE-2.6.1-REVIEW.md) and [Phase 2 status](PHASE-2-STATUS.md#261--architectural-closure-and-historical-replay) record 155 passing PostgreSQL tests and 1,274 assertions. Those results are inherited baseline evidence.
 
-Phase 3.0 covers architecture design for transaction normalization. Implementation, schema changes, application tests, and Phase 3.1 require subsequent authorization. Local edits already existed in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php`. The starting diff was captured for comparison.
+Phase 3.0 was approved at `99f031c`. The Phase 3.1 brief authorizes only the Money and currency foundation. Local edits already existed in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php`. The starting diff was captured for comparison.
+
+## Phase 3.1 implementation and verification
+
+| Unit | Implementation | Verification |
+| --- | --- | --- |
+| Baseline and boundaries | Reviewed | Verified HEAD `99f031c`. Read the architecture, module conventions and historical Prepared evaluator contract. |
+| Currency metadata and resolver | Implemented | Compared all 17 repository currency periods directly with SIX List One, published 2026-09-17. Verified the raw XML checksum. Confirmed the shared SYP code and redenomination against official sources. Tests passed for edition pinning, support floor, exclusions, unavailable editions, historical periods and scale changes. |
+| Exact Money and serialization | Implemented | Tests passed for exact conversion, excess zeros, overflow in both directions, cross-currency and cross-scale rejection, zero, decimal formatting, and JSON boundary roundtrips. |
+| Prepared temporal compatibility | Implemented | Golden replay and PostgreSQL Prepared tests passed for exact strings, separate direction, civil dates, historic offset seconds and UTC rollover. Tests repeated representative golden cases under two host timezones. |
+| Regression and delivery | Verified for architectural review | Focused Pest passed 96 tests and 506 assertions, including existing Prepared replay cases. Full PostgreSQL Pest passed 247 tests and 1,724 assertions against `reconciliation_test`. Larastan and Pint on an isolated candidate passed. Frontend checks were skipped because no frontend files or shared frontend contracts changed. |
+
+Phase 3.1 adds the value, catalog and error types under `app/Modules/Transactions/Money`, the `PreparedCivilDate` helper, focused tests in `tests/Unit/Transactions` and one PostgreSQL case in `tests/Feature/PreparedImportReplayTest.php`. The existing Ingestion evaluator and runtime paths retain their implementation. The development database was outside the test configuration. The existing unrelated developer diffs match their starting bytes.
+
+The checkpoint is ready for architectural review. Edition 1 rejects evidence dated before 2026-09-17 and excludes SYP. Extending history requires reviewed dated metadata. Supporting SYP requires reliable source-level denomination evidence and an approved unit identity. Phase 3.2 awaits authorization.
 
 ## Phase 3.0 verification units
 
@@ -13,7 +27,7 @@ Phase 3.0 covers architecture design for transaction normalization. Implementati
 | Repository and boundary review | Reviewed | Inspected the requested project documents, Git history, Prepared reader, evaluator, exact decimal and dates, mappings, tenant and audit entry points, scheduling and migrations. Verified the baseline and recorded the findings below. |
 | Domain, financial identity and persistence | Drafted and reviewed for design | Checked exact-money examples and overlapping-fixture totals. Reviewed scoped FK targets against the evidence migrations, and recorded proposed outcome and origin constraints. |
 | Execution, access and integration | Drafted and reviewed for design | Traced member and worker access, source lock ordering, scoped publication, stale work and audit behavior against the baseline. Recorded the Phase 4 read and eligibility recheck contract. |
-| Roadmap and handoff | Design ready for approval | Checked local links and anchors, table shape, all 17 invariants and all six proposed checkpoints. Compared the unrelated developer diff byte-for-byte. Implementation evidence remains pending. |
+| Roadmap and handoff | Approved at `99f031c` | Checked local links and anchors, table shape, all 17 invariants and all six proposed checkpoints. Compared the unrelated developer diff byte-for-byte. |
 
 ## Architectural findings
 
@@ -40,7 +54,7 @@ Each checkpoint requires authorization. All implementation and implementation ve
 
 | Decision or dependency | Resolve before | Risk if unresolved |
 | --- | --- | --- |
-| Launch ISO set, historical windows, amount range and exact conversion compatibility | 3.1 | Unknown historical scales or legitimate values rejected unexpectedly. |
+| Initial ISO set, historical windows, amount range and exact conversion compatibility | 3.1, verified | Customer evidence before the edition floor and evidence denominated in SYP require additional review. |
 | Primary financial meaning, temporal semantics, optional money, identity and zero behavior | 3.2 | Inconsistent cross-export comparisons and unjustified canonical conflicts. |
 | Source-wide uniqueness assurance, stable-mode operator attestation and legacy Prepared admission | 3.2–3.3 | False merges, incomplete onboarding for previously Prepared files and unsupported source identity transitions. |
 | Holds for conflicts and trusted-key rejections, Phase 4 row-only eligibility, correction and reversal ownership | 3.3 and Phase 4 | Automatic comparison could consume disputed or repeated-looking records, or important row-only workflows could lack candidates. |
@@ -54,10 +68,10 @@ The Phase 2 deferrals remain open. They cover production HTTP upload sizing, dee
 
 Phase 3.0 design acceptance requires an evidence-based baseline review, a coherent proposed design and concrete risks/decision gates, tenant-qualified persistence and sequencing, and a dependency-ordered plan with verification for each invariant. Design verification consists of reviewing the documents against the implemented reader, authorization, evidence migrations and Horizon patterns, checking examples and counts, checking links, and comparing the documentation-only Git scope and preserved developer diff.
 
-Implementation acceptance requires each approved checkpoint above, all applicable [financial invariants](TRANSACTIONS.md#10-financial-invariant-catalog) and the [verification matrix](TRANSACTIONS.md#12-verification-and-development-benchmarks), with automatic and live recovery on PostgreSQL and real Redis/Horizon, the full inherited regression suite and customer workflow checks. No Phase 3 runtime verification has been performed during design. The 155 tests and 1,274 assertions are the inherited result.
+Implementation acceptance requires each approved checkpoint above, all applicable [financial invariants](TRANSACTIONS.md#10-financial-invariant-catalog) and the [verification matrix](TRANSACTIONS.md#12-verification-and-development-benchmarks). Phase 3.1 verification is recorded separately above. Later execution and workflow checkpoints require live recovery on PostgreSQL and Redis/Horizon and customer workflow checks.
 
 ## Documentation and handoff
 
 - [Transactions architecture](TRANSACTIONS.md) and this status record carry the proposed design, verification matrix and approval dependencies.
 - [Architecture](ARCHITECTURE.md), [Domain](DOMAIN.md), [Roadmap](ROADMAP.md) and [Decisions](DECISIONS.md) record the Phase 3 boundary and visibly distinguish proposals from approved Phase 2 behavior.
-- Phase 3.1 requires explicit architectural approval and an implementation brief.
+- Phase 3.1 is submitted for architectural review. Subsequent checkpoints require their own implementation authorization.

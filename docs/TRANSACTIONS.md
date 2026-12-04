@@ -1,6 +1,6 @@
 # Transaction normalization architecture
 
-**Status** — Phase 3.0 design proposal, dated 2026-12-04. Phase 2 is accepted for development. The choices in this document require approval before implementation. The financial and tenancy requirements in [Domain](DOMAIN.md) and the approved historical replay boundary in [D021](DECISIONS.md#d021--resolve-the-historical-evaluator-explicitly) still apply.
+**Status** — Phase 3.0 is architecturally approved at `99f031c`. Phase 3.1 implements the Money and currency foundation in section 3. The aggregate, identity, execution, workflow, and Phase 4 interface sections describe later checkpoints. The [financial domain requirements](DOMAIN.md) and [historical replay boundary](DECISIONS.md#d021--resolve-the-historical-evaluator-explicitly) apply.
 
 ## 1. Repository assessment and boundaries
 
@@ -39,11 +39,24 @@ A source must use the same intended primary monetary measure, calendar-date mean
 
 ## 3. Exact Money and currency
 
-**Proposed representation.** `Money` carries a signed integer count of minor units, an uppercase currency code and its effective scale. Use signed `bigint` for exact signed amounts and the nonnegative subset for the primary magnitude. The transaction type pairs magnitude with source direction, since the same source sign can have different meaning under different source conventions. Optional amounts retain their interpreted signs and do not independently imply debit or credit. There is no second, redundant signed primary column.
+### Implemented Phase 3.1 API
 
-Choose a symmetric bound of ±9,223,372,036,854,775,807 minor units. PostgreSQL `bigint` fits that range and one additional negative value. Exclude that extra negative value so magnitude and negation remain defined. Require 64-bit PHP, guard add/subtract before executing operations, and limit the domain API to exact comparison, addition, subtraction and negation as needed. Convert bounded digit strings before casting. Validate length and compare against the limit lexically after stripping leading zeros. Validate persisted decimal integer strings on hydration. Bind integral values through typed writes and emit amounts as decimal strings at JSON/JavaScript boundaries. Intermediate operations and database sums must be range-checked before becoming `Money`. Never use float casts, scientific formatting, implicit SQL rounding or native PHP arithmetic that can overflow into a float. A bounded exact `numeric` representation supports larger amounts with string/decimal arithmetic, but requires an integral-value constraint without scale-coercion rounding, special-value rejection and a larger policy surface. Defer it unless representative customer data demonstrates a need. [PostgreSQL numeric types](https://www.postgresql.org/docs/18/datatype-numeric.html)
+`Money` is an immutable value in `App\Modules\Transactions\Money`. It carries a signed integer number of minor units, an uppercase currency code and its effective scale. Construction requires 64-bit PHP. The symmetric range is ±9,223,372,036,854,775,807 minor units, excluding `PHP_INT_MIN`. The future aggregate uses `bigint`, stores the primary magnitude with explicit direction and preserves independently signed optional amounts. [PostgreSQL numeric types](https://www.postgresql.org/docs/18/datatype-numeric.html)
 
-**Conversion.** Consume decimal text already interpreted by the exact historical evaluator. Right-pad a short fraction. Accept extra fractional places only if every extra digit is zero, since discarding those digits preserves the value exactly. Reject any nonzero excess digit. Canonicalize signed zero to integer zero and preserve the original lexeme through source lineage. Require Prepared policy to supply direction for a nonzero amount. Missing direction on a nonzero passed replay is a contract failure. The Money operation contract requires the same currency and scale. A mismatch produces an explicit error, including the same code with different scales. An approved future exact rescaling policy could support compatible scales. Currency conversion and redenomination are outside Phase 3.
+| API | Behavior |
+| --- | --- |
+| `Money::fromMinorUnits(int, ResolvedCurrency)` | Creates a bounded Money value with resolved currency metadata. |
+| `Money::fromDecimal(string, ResolvedCurrency)` | Converts an interpreted decimal to exact minor units. |
+| `currencyCode()`, `scale()`, `minorUnits()` | Return the currency, effective scale and signed minor units. |
+| `equals(Money)`, `compare(Money)` | Equality compares currency, scale and units. Ordering requires compatible currency and scale. Edition provenance does not affect monetary equality when the unit and scale agree. |
+| `add(Money)`, `subtract(Money)` | Require the same currency and scale, and check bounds before performing integer arithmetic. |
+| `negate()`, `magnitude()`, `isZero()` | Negation and magnitude retain currency and scale, including at both symmetric bounds. |
+| `toDecimal()` | Formats a decimal string at the effective scale with no scientific notation. |
+| `jsonSerialize()`, `Money::hydrate(array, ResolvedCurrency)` | Serialize `minor_units` as a canonical signed integer string, `currency` as a code and `scale` as an integer. Hydration rechecks shape, unit compatibility and bounds against independently resolved metadata. Keep version provenance with the enclosing record. |
+
+The converter accepts an optional ASCII sign, at least one whole digit and an optional decimal point followed by at least one digit. It accepts leading zeros and pads a short fraction. Excess fractional positions must all be zero. Trim leading zeros from the minor-unit digits and check the range lexically before casting. Signed zero becomes integer zero. Currency and direction remain separate, and original lexemes remain in Ingestion. Locale-specific separators, spreadsheet exponent syntax, grouping and whitespace belong to earlier interpretation. Use the existing Prepared values as input.
+
+`PreparedCivilDate::fromEvaluated()` returns an existing civil date unchanged. For exact instants it uses the evaluated UTC instant and historical offset seconds, including offsets that cross the UTC date boundary. The original evaluated timestamp and offset remain available in the input. The helper uses UTC for computation and never reads the host timezone or current source configuration.
 
 | Input | Scale | Result |
 | --- | --- | --- |
@@ -57,9 +70,36 @@ Choose a symmetric bound of ±9,223,372,036,854,775,807 minor units. PostgreSQL 
 | USD -0.000 | 2 | 0 if the historical evaluator admits this lexeme, without invented direction |
 | `ZZZ`, a provider asset such as `BTC`, or an unapproved ISO fund code | — | Reject with safe `unsupported_currency`, no default substitution |
 
-**Catalog.** Propose a small reviewed ISO 4217 fiat allowlist with explicit scales 0–4, starting verification with USD, JPY and KWD. Confirm the launch set with customer files. The SIX Maintenance Agency publishes current currencies and funds, historical codes and amendments. Code syntax alone grants no support. Precious metal, fund, test, no-currency and provider-specific assets remain outside the initial allowlist. A provider code that looks like an ISO code gains no alias or conversion. [SIX ISO 4217 lists and amendments](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html)
+### Currency catalog edition 1
 
-Ship immutable, reviewed catalog editions in the application repository, with origin, upstream release or amendment reference, checksum for the reviewed source and explicit supported civil-date periods per code. Use the event's local civil date and the pinned edition for lookup, with an explicit start of supported history even for currently used currencies. For an unsupported historical interval or a withdrawal/scale change that lacks reliable effective-date data, reject and retain the evidence. Review new editions offline, preserve all referenced editions and continue to store effective scale with the amount. A changed table of current ISO codes cannot reinterpret a stored record. A withdrawn or redenominated code is never auto-translated to its successor. Across editions, admit only one denomination for a given supported alphabetic code. Supporting a second denomination under a reused code would need explicit unit identity and an approved comparison policy. Pin a separate catalog edition per execution so changes to catalog data need not change evaluator or parser behavior. There is no customer-editable currency table or runtime dependency on SIX.
+`CurrencyCatalog::resolve(int $edition, string $code, string $civilDate)` returns immutable `ResolvedCurrency` metadata with code, effective scale and edition. It matches exact uppercase codes and valid `YYYY-MM-DD` civil dates. Periods use inclusive starts and exclusive ends where specified. Edition 1 starts on **2026-09-17** for every listed currency and records no end. This is a conservative support floor taken from the upstream snapshot's publication date. It makes no claim about when ISO established an individual scale. Earlier dates require separately reviewed historical evidence and a new edition.
+
+| Effective scale | Verified fiat currencies |
+| --- | --- |
+| 0 | JPY |
+| 2 | AED, AUD, CAD, CHF, EGP, EUR, GBP, QAR, SAR, TRY, USD |
+| 3 | BHD, IQD, JOD, KWD, OMR |
+
+SIX, the ISO 4217 Maintenance Agency, published the reviewed List One XML with `Pblshd="2026-09-17"`. The raw XML SHA-256 is `33139b438657d1cee116ba737807ea71d19d6de4b90f799a09c56f0cc6a1b0ff`. All occurrences of each of the 17 included alphabetic codes agreed on its effective scale. [SIX ISO 4217 Maintenance Agency](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html), [List One XML](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml)
+
+ISO 4217 Amendment 180 documents BGN's transition to historical status. Edition 1 excludes BGN and provides no automatic successor substitution. Funds, precious metals, test and no-currency codes, cryptocurrencies, and provider-specific assets are excluded. [ISO 4217 Amendment 180](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/amendments/dl-currency-iso-amendment-180.pdf)
+
+**SYP exclusion.** SIX lists SYP (760) at scale 2. The 2026 Syrian redenomination established one new pound per 100 old pounds from 2026-01-01. Both denominations circulated during the transition, and the ISO code remained SYP. Both pounds are expressed in hundredths. Code and scale therefore cannot identify the unit in old and new evidence. Support requires a separately approved denomination identity and reliable evidence of the unit used in each export. Edition 1 rejects SYP. [Syrian Central Bank implementing instructions](https://sana.sy/economy/2365226/), [Deutsche Bundesbank exchange rate statistics](https://www.bundesbank.de/resource/blob/991446/a426de828c12534f30069276619a7d00/472B63F073F071307366337C94F8C870/2026-03-16-11-03-23-wechselkursstatistik-data.pdf#page=54)
+
+Keep published editions immutable in the repository. Review amendments offline and add a new edition with reviewed intervals for future changes or extended history. Supplemental test editions can exercise scale changes and gaps, and cannot replace published editions. Persisted executions will pin their edition independently of parser, evaluator and normalizer versions. The resolver has no runtime network or database dependency.
+
+### Error contract
+
+`MoneyException` exposes an enumerated `MoneyError` reason and uses only the safe code as its message.
+
+| Boundary | Reasons |
+| --- | --- |
+| Interpreted row amount or catalog coverage | `invalid_amount`, `excess_precision`, `amount_out_of_range`, `unsupported_currency`, `unsupported_currency_history` |
+| Input shape and hydration | `invalid_currency` for malformed code, `invalid_civil_date` for a malformed date or evaluated instant, `invalid_catalog_edition` for nonpositive edition ID, `invalid_money_payload` for malformed persisted JSON fields |
+| Version availability | `catalog_unavailable` is a system-level failure for an absent pinned edition. A caller must recover that edition. |
+| Monetary compatibility and arithmetic | `currency_mismatch`, `scale_mismatch` and `arithmetic_overflow` |
+
+Future normalization should distinguish row rejection from missing-version failures. A malformed value in a previously verified Prepared contract or a corrupted persisted payload should be investigated at the relevant data boundary. The 64-bit requirement and attempts to shadow a published catalog edition raise configuration errors.
 
 ## 4. Identity, deduplication and observations
 
@@ -277,7 +317,7 @@ These are development test targets. Capacity, deployment tuning, retention growt
 
 | Decision | Proposed disposition and consequence |
 | --- | --- |
-| Currency and amounts | Confirm launch fiat codes, supported history/windows and symmetric bound. Approve stable edition pinning, zero-only surplus digits and unknown/asset errors. Review examples covering expected customer amounts and SQL/UI display. |
+| Currency and amounts | Phase 3.1 implements the verified edition 1 fiat codes and support floor, symmetric bound, edition resolution, zero-only surplus digits and typed currency errors. Earlier history and SYP need additional evidence and review. |
 | Canonical financial semantics | Approve source-local civil date, exact-instant treatment, nullable zero direction, primary-only reconciliation amount, same-currency signed gross/fee/net comparison and configurable business expectations for compatible profile meanings. Validate across orders, provider and bank exports. |
 | External identity | Approve one immutable logical namespace per source, the v1 restricted stable mapping attestation and the treatment of pre-existing Prepared mappings. Confirm how to pause a source if its asserted uniqueness fails and whether automatic reconciliation may ever include row-fallback records. |
 | Conflicts and corrections | Approve the conservative publication hold for conflicts and trusted-key rejections, reference ambiguity behavior and permission to see per-row safe issue codes. Decide when an audited correction, supersession, abandonment or provider reversal link becomes a product requirement, and how prior allocations are protected. |
