@@ -219,15 +219,15 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 ## D022 · Exact Money and versioned currency metadata
 
-**Status** — Approved in Phase 3.0. Money and currency policy implemented in Phase 3.1. Canonical persistence belongs to Phase 3.2.
+**Status** — Approved in Phase 3.0. Phase 3.1 implements Money and currency policy. Phase 3.2 adds exact canonical persistence.
 
-**Decision** — Use 64-bit PHP signed minor units with a symmetric range that excludes `PHP_INT_MIN`. Check bounds before casting and performing arithmetic, and serialize minor units as strings. Accept surplus fractional zeros. The future canonical record uses primary magnitude plus explicit source direction. Currency catalog edition 1 supports 17 verified fiat codes from the 2026-09-17 SIX snapshot. Reject earlier dates and unsupported codes. SYP remains excluded because the redenomination reused the same code and scale. A missing pinned edition fails explicitly. See [the implemented API and catalog provenance](TRANSACTIONS.md#3-exact-money-and-currency).
+**Decision** — Use 64-bit PHP signed minor units with a symmetric range that excludes `PHP_INT_MIN`. Check bounds before casting and performing arithmetic, and serialize minor units as strings. Accept surplus fractional zeros. The canonical record persists primary magnitude plus explicit source direction. Currency catalog edition 1 supports 17 verified fiat codes from the 2026-09-17 SIX snapshot. Reject earlier dates and unsupported codes. Commercial release requires historical coverage targeting 2000-01-01 where authoritative metadata permits. SYP remains excluded because the redenomination reused the same code and scale. A missing pinned edition fails explicitly. See [the implemented API and catalog provenance](TRANSACTIONS.md#3-exact-money-and-currency).
 
 **Trade-off** — Bounded exact numeric would extend amount range with additional conversion and validation complexity. A repository catalog pins historical meaning across deploys. A current-only currency feed would make replay dependent on external changes.
 
 ## D023 · Source identity and immutable observations
 
-**Status** — Phase 3.0 architecture approved. Implementation and source-policy details belong to later checkpoints. D018 checks within-file repeats.
+**Status** — Phase 3.2 implements the source contract, trusted key constraint and immutable observation records. Source-policy workflows and overlap decisions belong to Phase 3.3. D018 checks within-file repeats.
 
 **Proposal** — Require an immutable source contract and exact mapping attestation for stable external identity. Enforce tenant/source key uniqueness. Fall back to distinct source row identity when there is no trusted key. Preserve one immutable outcome per published evidence row, using multiple observations to document overlapping exports.
 
@@ -235,7 +235,7 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 ## D024 · Bounded checkpoints and audited batch visibility
 
-**Status** — Phase 3.0 architecture approved. Implementation and operational policy belong to later checkpoints.
+**Status** — Phase 3.2 implements durable execution state and published query predicates. Live execution and audit belong to Phase 3.4.
 
 **Proposal** — Pin one normalization execution to one exact Prepared batch. Admit same-source work in explicitly recorded order, checkpoint bounded pages under a revision and lease fence, and publish all outcomes in a single audited state transition. Use PostgreSQL due work and Redis delivery. Add a worker-only Prepared read for the active claim, preserving the existing member gate.
 
@@ -249,6 +249,14 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Trade-off** — Latest-observation wins would silently change historical financial inputs. Persisting a competing canonical record would conflate incompatible assertions under one trusted identity. A hold keeps both pieces of evidence and can defer reconciliation until authorized resolution is available. See [Transactions design](TRANSACTIONS.md).
 
+## D026 · Exact creation lineage and publication boundary
+
+**Status** — Implemented in Phase 3.2.
+
+**Decision** — Keep the four approved tables and reuse the existing published batch, validation and source-row composite keys. Persist the stable mapping attestation actor and time against the immutable confirmed validation. A scoped deferred FK and reciprocal constraint triggers require the canonical record and its exact materialized origin to commit together. A processing execution is required for inserts and a published execution is frozen. Published FinancialTransaction reads and observation reads use separate execution predicates, and a linked observation also requires a published canonical origin.
+
+**Rationale** — A scoped FK identifies the row. Reciprocal checks verify its outcome and exact creation relationship without copying raw evidence. A shared execution-row lock rejects appends after publication without granting worker claim authority. Complete publication cardinality, authorization and audit remain application responsibilities. See [implemented schema and boundaries](TRANSACTIONS.md#9-postgresql-records-and-constraints).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
@@ -256,7 +264,8 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 | Phase 9 | Which PostgreSQL deployment roles own migrations, application traffic, and operational work? Do deployment needs justify row-level security? | Local Compose uses an isolated development owner. Production needs explicit database grants and retention controls. |
 | Phase 2 | Which source, replay, correction, raw evidence access, retention and input policies should be approved? | Resolve at the checkpoints in [Phase 2 status](PHASE-2-STATUS.md#outstanding-product-decisions). |
 | Phase 3 | Approve per-source identity assurance and stable mapping attestation, row-only auto-eligibility, partial outcomes, conflict and rejection holds, and any action for a failed source head. | Determines uniqueness, customer onboarding, recovery and safe input for later matching. |
-| Phase 3 | Decide whether to extend edition 1's currency coverage, and confirm financial semantics, customer field disclosure and correction authority. | Determines exact comparison, permitted workflow and evidence access. See [Phase 3 approval gates](TRANSACTIONS.md#13-approval-decisions-and-retained-deferrals). |
+| Commercial release | Establish authoritative historical currency coverage targeting 2000-01-01 where available. | Earlier dated evidence remains unsupported in edition 1. |
+| Phase 3 | Confirm customer field disclosure and correction authority. | Determines permitted workflow and evidence access. See [Phase 3 approval gates](TRANSACTIONS.md#13-approval-decisions-and-retained-deferrals). |
 | Phase 4 | What run scope, reference normalization, input evidence, and overlap policy are needed to reproduce results? Can a run resume after committing individual decisions, or must the entire run commit as a unit? | Determines candidate boundaries, recovery and concurrency semantics, storage cost, and reproducibility. |
 | Phase 5 | Who can confirm or reverse a manual match, and which actions require a second approver? | Determines permissions, state changes, and audit detail. |
 | Phases 6–9 | Which fields can operational staff view, and is time-bound support access to tenant data ever required? | Affects privacy boundaries, audit obligations, and incident handling. |

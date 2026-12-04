@@ -4,7 +4,7 @@
 
 Phase 2, including Phase 2.6.1, is architecturally accepted for development as stated in the Phase 3.0 brief. The starting HEAD was `27c20df` on `main`, with historical evaluator resolution and Prepared replay in `655a980`. The [Phase 2.6.1 verification record](PHASE-2.6.1-REVIEW.md) and [Phase 2 status](PHASE-2-STATUS.md#261--architectural-closure-and-historical-replay) record 155 passing PostgreSQL tests and 1,274 assertions. Those results are inherited baseline evidence.
 
-Phase 3.0 was approved at `99f031c`. The Phase 3.1 brief authorizes only the Money and currency foundation. Local edits already existed in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php`. The starting diff was captured for comparison.
+Phase 3.0 was approved at `99f031c`. Phase 3.2 starts at the approved Phase 3.1 commit `d66b8ed` with 247 passing PostgreSQL tests and 1,724 assertions. Local edits already existed in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php`. The starting diff was captured for comparison.
 
 ## Phase 3.1 implementation and verification
 
@@ -18,7 +18,33 @@ Phase 3.0 was approved at `99f031c`. The Phase 3.1 brief authorizes only the Mon
 
 Phase 3.1 adds the value, catalog and error types under `app/Modules/Transactions/Money`, the `PreparedCivilDate` helper, focused tests in `tests/Unit/Transactions` and one PostgreSQL case in `tests/Feature/PreparedImportReplayTest.php`. The existing Ingestion evaluator and runtime paths retain their implementation. The development database was outside the test configuration. The existing unrelated developer diffs match their starting bytes.
 
-The checkpoint is ready for architectural review. Edition 1 rejects evidence dated before 2026-09-17 and excludes SYP. Extending history requires reviewed dated metadata. Supporting SYP requires reliable source-level denomination evidence and an approved unit identity. Phase 3.2 awaits authorization.
+Phase 3.1 is architecturally approved at `d66b8ed`. Edition 1 rejects evidence dated before 2026-09-17 and excludes SYP. Commercial release requires extending historical coverage toward 2000-01-01 where authoritative metadata permits. Supporting SYP requires reliable source-level denomination evidence and an approved unit identity.
+
+## Phase 3.2 implementation and verification
+
+| Unit | Implementation | Verification |
+| --- | --- | --- |
+| Baseline and constraint matrix | Reviewed | HEAD matches `d66b8ed`. Captured the unrelated developer diff. Verified existing source, published batch, validation and row key tuples in the ingestion migrations. |
+| PostgreSQL schema and deferred origin | Implemented and verified | PostgreSQL 18.7 accepted fresh migrations and a logical copy with 10 Prepared batches and 600,047 import rows. The additive migration retained the evidence and ingestion constraint/trigger fingerprints and produced zero financial rows. An initial PL/pgSQL parse error was corrected before the successful retry. Constraints and origin tests passed 10 tests with 182 assertions. |
+| Domain and published repository | Implemented and verified | Focused domain and Money tests passed 95 tests with 523 assertions. Verified exact persistence, civil date hydration and scoped publication through internal models and explicit read queries. |
+| Regression and delivery | Verified for architectural review | Full PostgreSQL regression passed 261 tests and 1,984 assertions. Larastan, isolated-candidate Pint and documentation checks passed. Frontend checks were skipped because no frontend files or shared contracts changed. |
+
+The initial full run exhausted the test process's 128 MiB PHP limit in the inherited CSV type probe. The interruption left trigger functions in `reconciliation_test` after Laravel's table-only refresh. Recreated only the guarded test schema and reran with a process-local 512 MiB limit. The original development database evidence fingerprints matched before and after the additive test. The three unrelated developer diffs matched byte-for-byte.
+
+Phase 3.2 adds the migration `2026_12_04_000900_create_transaction_persistence.php`, the Transactions enums, internal models and published query, and PostgreSQL tests and fixtures. The origin tests use actual commits for valid and invalid cycles, and a second PostgreSQL connection demonstrates stable-key contention. Synthetic publications verify storage and query predicates. Phase 3.3 requires authorization to add source registration, mapping assurance and row outcome decisions on this foundation.
+
+### Pre-implementation constraint matrix
+
+All four tables are owned by Transactions. Generated bigint IDs are primary keys. Actor IDs are restrictive global user FKs. Scoped FKs are restrictive, including the deferred origin FK via deferrable `NO ACTION`. The field definitions and indexing rationale are in [Transactions schema](TRANSACTIONS.md#9-postgresql-records-and-constraints).
+
+| Record | Fields and nullability | Keys and relationships | Structural guards and indexes |
+| --- | --- | --- | --- |
+| Source contract | Required source, mode, version and approval actor/time. Stable identity basis is conditional. | One per tenant/source. FK to the existing tenant/source pair. | Mode/basis shape and immutable rows. Unique source key supports lookup. |
+| Execution | Required evidence pins, source sequence, versions, requester and progress. Stable attestation, scheduling, claims and terminal fields are conditional. | Unique tenant/batch and tenant/source/sequence. Source contract keyed by scope. Composite FKs to the published batch and validation parse tuple. | Prepared/current-Passed header guard. Pending initial shape, transition and monotonic progress checks. Freeze published records. Index runnable due work and unpublished source heads. |
+| Canonical transaction | Required source, amount, currency/scale, civil date and exact origin. Trusted ID optional. Direction optional only for zero. | Scoped creation execution and deferred origin observation. Unique scoped trusted ID when present. | Immutable facts, finite civil dates and nonnegative bigint. Tenant/date and source/date keyset indexes. Publication follows creation execution. |
+| Observation | Required published row and execution, outcome, issue array and recorded time. Transaction link and accepted or rejected payload are conditional. | Composite evidence chain, one outcome per row and one origin per transaction. Deferred trigger checks reciprocal origin. | Immutable facts, finite whole-second UTC instants with offset, bounded issue sets and optional text/components. Execution, transaction and rejected-key indexes. Publication requires its own execution and any linked canonical record to be visible. |
+
+Application code retains member and worker authorization, actual attestation review, historical interpretation and currency lookup, equivalence decisions, claim ownership, real publication completeness, and audit atomicity.
 
 ## Phase 3.0 verification units
 
@@ -74,4 +100,4 @@ Implementation acceptance requires each approved checkpoint above, all applicabl
 
 - [Transactions architecture](TRANSACTIONS.md) and this status record carry the proposed design, verification matrix and approval dependencies.
 - [Architecture](ARCHITECTURE.md), [Domain](DOMAIN.md), [Roadmap](ROADMAP.md) and [Decisions](DECISIONS.md) record the Phase 3 boundary and visibly distinguish proposals from approved Phase 2 behavior.
-- Phase 3.1 is submitted for architectural review. Subsequent checkpoints require their own implementation authorization.
+- Phase 3.2 is ready for architectural review. Phase 3.3 requires separate authorization.
