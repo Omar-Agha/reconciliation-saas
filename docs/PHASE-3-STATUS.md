@@ -4,7 +4,22 @@
 
 Phase 2, including Phase 2.6.1, is architecturally accepted for development as stated in the Phase 3.0 brief. The starting HEAD was `27c20df` on `main`, with historical evaluator resolution and Prepared replay in `655a980`. The [Phase 2.6.1 verification record](PHASE-2.6.1-REVIEW.md) and [Phase 2 status](PHASE-2-STATUS.md#261--architectural-closure-and-historical-replay) record 155 passing PostgreSQL tests and 1,274 assertions. Those results are inherited baseline evidence.
 
-Phase 3.0 was approved at `99f031c`. Phase 3.2 starts at the approved Phase 3.1 commit `d66b8ed` with 247 passing PostgreSQL tests and 1,724 assertions. Local edits already existed in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php`. The starting diff was captured for comparison.
+Phase 3.0 was approved at `99f031c`, Phase 3.1 at `d66b8ed` and Phase 3.2 at `406d51e`. Phase 3.3 inherits 261 passing PostgreSQL tests and 1,984 assertions. Local edits in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php` were captured for byte comparison.
+
+## Phase 3.3 implementation and verification
+
+| Unit | Implementation | Verification |
+| --- | --- | --- |
+| Baseline and boundaries | Reviewed | Verified `406d51e`, the existing Prepared and evaluator contracts, tenant lock order, immutable lineage, scope indexes and exact outcome code constraints. |
+| Versioned row rules and comparison | Implemented | Initial focused suite passed 18 tests and 84 assertions for pure conversion, version resolution, fault classification and financial comparison. |
+| Source registration and attestation | Implemented and verified | PostgreSQL proved Owner/Admin authority, revoked and foreign access denial, pinned mapping assurance, registration audit rollback and one result under independent writer contention. |
+| Fenced outcome writer and history | Implemented and verified | PostgreSQL proved source-head ordering, stale and foreign claim rejection, replay, overlap ordering, deferred origin and enclosing page rollback. A separate connection exercised the exact stable-key index race. |
+| Published eligibility and evidence | Implemented and verified | The overlap oracle verified 11 canonical transactions and materializations, 4 observations, 2 conflicts, 2 rejections, 4 held and 4 eligible. Additional fixtures verify later visibility, multiple reasons and accepted-history provenance. |
+| Scenario, regression and handoff | Verified for architectural review | Focused pure tests passed 18 tests with 84 assertions. Focused PostgreSQL passed 15 tests with 142 assertions, including independent locks, serialization SQLSTATE and available identity/history/hold indexes. Full PostgreSQL regression passed 294 tests with 2,210 assertions. Larastan, isolated-candidate Pint and documentation checks passed. |
+
+Phase 3.3 adds internal source registration and attestation actions, versioned rule and row writer components, scoped accepted-history queries and published evidence DTOs. Verification uses eligible synthetic executions and authorized historic evaluator replay. Production worker evidence reads, execution admission, claims, cursor advancement, recovery and audited publication remain Phase 3.4 work. See the [implemented behavior and overlap oracle](TRANSACTIONS.md#14-implemented-phase-33-normalization).
+
+Pest used the guarded `reconciliation_test` database with a process-local 512 MiB PHP limit. No production PHP setting, migration, historical evaluator or currency catalog changed. Frontend checks were outside scope because no frontend files or shared frontend contracts changed. The unrelated developer diff matches the starting bytes. The development database was outside the test configuration.
 
 ## Phase 3.1 implementation and verification
 
@@ -31,7 +46,7 @@ Phase 3.1 is architecturally approved at `d66b8ed`. Edition 1 rejects evidence d
 
 The initial full run exhausted the test process's 128 MiB PHP limit in the inherited CSV type probe. The interruption left trigger functions in `reconciliation_test` after Laravel's table-only refresh. Recreated only the guarded test schema and reran with a process-local 512 MiB limit. The original development database evidence fingerprints matched before and after the additive test. The three unrelated developer diffs matched byte-for-byte.
 
-Phase 3.2 adds the migration `2026_12_04_000900_create_transaction_persistence.php`, the Transactions enums, internal models and published query, and PostgreSQL tests and fixtures. The origin tests use actual commits for valid and invalid cycles, and a second PostgreSQL connection demonstrates stable-key contention. Synthetic publications verify storage and query predicates. Phase 3.3 requires authorization to add source registration, mapping assurance and row outcome decisions on this foundation.
+Phase 3.2 adds the migration `2026_12_04_000900_create_transaction_persistence.php`, the Transactions enums, internal models and published query, and PostgreSQL tests and fixtures. The origin tests use actual commits for valid and invalid cycles, and a second PostgreSQL connection demonstrates stable-key contention. Synthetic publications verify storage and query predicates. Phase 3.2 is approved at `406d51e`.
 
 ### Pre-implementation constraint matrix
 
@@ -81,9 +96,9 @@ Each checkpoint requires authorization. All implementation and implementation ve
 | Decision or dependency | Resolve before | Risk if unresolved |
 | --- | --- | --- |
 | Initial ISO set, historical windows, amount range and exact conversion compatibility | 3.1, verified | Customer evidence before the edition floor and evidence denominated in SYP require additional review. |
-| Primary financial meaning, temporal semantics, optional money, identity and zero behavior | 3.2 | Inconsistent cross-export comparisons and unjustified canonical conflicts. |
-| Source-wide uniqueness assurance, stable-mode operator attestation and legacy Prepared admission | 3.2–3.3 | False merges, incomplete onboarding for previously Prepared files and unsupported source identity transitions. |
-| Holds for conflicts and trusted-key rejections, Phase 4 row-only eligibility, correction and reversal ownership | 3.3 and Phase 4 | Automatic comparison could consume disputed or repeated-looking records, or important row-only workflows could lack candidates. |
+| Primary financial meaning, temporal semantics, optional money, identity and zero behavior | 3.3, implemented | First accepted facts and exact unit comparison determine compatible observations. |
+| Source-wide uniqueness assurance, stable-mode operator attestation and legacy Prepared admission | 3.3 assurance implemented, 3.4 admission | Admission must bind the approved assertion to the exact Prepared evidence under current authority. |
+| Holds for conflicts and trusted-key rejections, Phase 4 row-only eligibility, correction and reversal ownership | 3.3 exclusions implemented, Phase 4 and later workflows | Row-only use in automatic reconciliation, corrections and reversal linking require separate approval. |
 | Explicit initiation, original evidence authorization, already-approved work after revocation or archive, failure/abandon policy | 3.4 | A failed source head can defer all later imports on that source until safe recovery. Worker authority must remain narrow. |
 | Safe field disclosure and role-specific issue access | 3.5 | Normalized screens could leak raw evidence or leave operators without needed diagnostics. |
 | Large batches, historical version inventory, restore and retention policy | 3.6 and production gate | Optional-value queries, index/WAL growth, replay and failed-source recovery may exceed development expectations. A deployment must retain every referenced implementation and catalog edition. |
@@ -100,4 +115,4 @@ Implementation acceptance requires each approved checkpoint above, all applicabl
 
 - [Transactions architecture](TRANSACTIONS.md) and this status record carry the proposed design, verification matrix and approval dependencies.
 - [Architecture](ARCHITECTURE.md), [Domain](DOMAIN.md), [Roadmap](ROADMAP.md) and [Decisions](DECISIONS.md) record the Phase 3 boundary and visibly distinguish proposals from approved Phase 2 behavior.
-- Phase 3.2 is ready for architectural review. Phase 3.3 requires separate authorization.
+- Phase 3.3 is ready for architectural review. Phase 3.4 requires its own authorization.

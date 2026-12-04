@@ -1,6 +1,6 @@
 # Transaction normalization architecture
 
-**Status** — Phase 3.0 is architecturally approved at `99f031c` and Phase 3.1 at `d66b8ed`. Phase 3.2 implements the financial records, execution persistence and published read boundary in section 9. Source registration, identity resolution, live execution, workflow and reconciliation remain later checkpoints. The [financial domain requirements](DOMAIN.md) and [historical replay boundary](DECISIONS.md#d021--resolve-the-historical-evaluator-explicitly) apply.
+**Status** — Phase 3.0 is architecturally approved at `99f031c` and Phase 3.1 at `d66b8ed`. Phase 3.2 is approved at `406d51e`. Phase 3.3 implements the internal normalization, source assurance and published evidence boundaries in section 14. Live execution, workflow and reconciliation remain later checkpoints. The [financial domain requirements](DOMAIN.md) and [historical replay boundary](DECISIONS.md#d021--resolve-the-historical-evaluator-explicitly) apply.
 
 ## 1. Repository assessment and boundaries
 
@@ -338,10 +338,70 @@ These are development test targets. Capacity, deployment tuning, retention growt
 | Decision | Proposed disposition and consequence |
 | --- | --- |
 | Currency and amounts | Phase 3.1 implements the verified edition 1 fiat codes and support floor, symmetric bound, edition resolution, zero-only surplus digits and typed currency errors. Commercial release requires historical coverage targeting 2000-01-01 where authoritative metadata permits. Edition 1 and the SYP exclusion stay in effect. |
-| Canonical financial semantics | Approve source-local civil date, exact-instant treatment, nullable zero direction, primary-only reconciliation amount, same-currency signed gross/fee/net comparison and configurable business expectations for compatible profile meanings. Validate across orders, provider and bank exports. |
-| External identity | Approve one immutable logical namespace per source, the v1 restricted stable mapping attestation and the treatment of pre-existing Prepared mappings. Confirm how to pause a source if its asserted uniqueness fails and whether automatic reconciliation may ever include row-fallback records. |
-| Conflicts and corrections | Approve the conservative publication hold for conflicts and trusted-key rejections, reference ambiguity behavior and permission to see per-row safe issue codes. Decide when an audited correction, supersession, abandonment or provider reversal link becomes a product requirement, and how prior allocations are protected. |
+| Canonical financial semantics | Approved and implemented through Phase 3.3. Confirm assumptions across representative orders, provider and bank exports before production. |
+| External identity | Phase 3.3 implements one immutable namespace per source, explicit v1 mapping attestation, and row fallback. Future policy must address a source whose asserted uniqueness fails and any change to automatic eligibility for row identity. |
+| Conflicts and corrections | Phase 3.3 implements published conflict and trusted-key rejection holds and reference ambiguity. Decide when audited corrections, supersession, abandonment or provider reversal links become requirements, and how prior allocations are protected. |
 | Start, archive and recovery | Approve explicit start, recorded admission order, archived/revoked actor behavior and unchanged retry permission. Confirm whether a failed head blocking its source is acceptable for initial rollout and what escalation must be available first. |
 | Customer access | Approve exactly which normalized identifiers/references and descriptive values financial readers may see. Raw evidence remains Owner/Admin only. Confirm minimal filters and whether issue summaries need discoverability beyond Prepared details. |
 
 The approved Phase 2 deferrals stay open: production HTTP upload sizing, deep-page preview performance, S3-compatible storage verification, cleanup and operational visibility, remaining XML resource-access instrumentation, and evidence retention and backup restoration. Complete the remaining XML verification before production exposure to untrusted customer uploads. The design depends on neither a new XML parser nor a Phase 2 reopening. Long-lived unrecognized versions, false source stability, paused source queues, optional evidence fan-in, long retention and unapproved correction behavior are the main technical/product risks. Implementation acceptance must show safe failure and visibility for each approved policy. [Phase 2 closeout](PHASE-2.6.1-REVIEW.md), [Phase 3 approval and roadmap](PHASE-3-STATUS.md)
+
+## 14. Implemented Phase 3.3 normalization
+
+### Source assurance and exact mapping
+
+`RegisterTransactionSourceContract` uses the existing member context and `OrganizationAccess` transaction. The organization lock protects the membership recheck and precedes the scoped source lock. Owner or Admin with `ManageDataSources` may register a contract for an active source. Stable mode requires structured statements of namespace, identifier meaning and lifetime. Exact authorized repetition returns the existing contract. A differing contract fails. One audit event commits with registration and includes only internal source ID, identity mode and contract version.
+
+`AttestNormalizationMapping` requires Owner/Admin with both `ManageDataSources` and `ImportFinancialRecords` and an explicit assertion that the pinned mapping matches the source contract and financial interpretation. It checks the exact tenant/source/batch/confirmed validation, matching publication and validation revisions, verifier/confirmation provenance, Passed counts, saved or inline historical mapping, and evaluator version. Stable mode requires the historical `external_id` binding and `stable_external_id=true` in both mapping and effective settings. Evaluator 1 is qualified for stable-mode use. Within-file uniqueness comes from the confirmed evaluator contract. The operator supplies cross-export assurance. The returned in-memory attestation carries the immutable contract/version, Prepared pin, effective key position, mapping version ID when saved, attesting actor and timestamp. Phase 3.4 persists it in the same transaction as admission after checking current authority.
+
+### Rule version and classification
+
+`NormalizerVersions` resolves the exact execution normalizer version. Version 1 owns conversion, issue classification and the comparison rule. It depends on historical Prepared values and their diagnostics, `PreparedCivilDate`, Phase 3.1 `Money`, the independently pinned catalog edition and the scoped accepted-history order. Changes to this behavior require a new version or verification of equivalence. Test-only rule implementations and catalog editions exercise pinning while production version 1 remains available.
+
+| Input or failure | Version 1 behavior |
+| --- | --- |
+| Valid interpreted currency, civil date and monetary strings | Resolve catalog for the civil date at the historical offset. Convert the primary amount to magnitude and preserve evaluated direction. Keep signed gross, fee and net separately. Preserve exact textual keys/references. An oversized description remains in the underlying evidence without a stored projection. |
+| Unsupported fiat code or historical interval | Reject with `unsupported_currency` or `unsupported_currency_history`. |
+| Excess nonzero precision or magnitude outside supported bounds | Reject with `excess_precision` or `amount_out_of_range`. Optional component codes are prefixed with `gross_`, `fee_` or `net_`. Classify the first failure in currency, primary, gross, fee, net order. |
+| Missing catalog or normalizer | Stop the row with `catalog_unavailable` or `normalizer_unavailable`. |
+| Malformed interpreted values, blocking replay diagnostic, mismatched persisted pins or replay outcome | Stop with `prepared_contract`. Invalid decimal grammar in a successful Prepared result is contract corruption. |
+| PostgreSQL execution failure | Raise a safe storage exception retaining SQLSTATE, including deadlock, serialization or lock timeout. Retry policy belongs to Phase 3.4. |
+
+A policy rejection retains the exact key only under an attested stable source if the interpreted key exists. Business outcomes have no rejected magnitudes or raw mapped values in their issue metadata.
+
+### Identity, comparison and ordered history
+
+A row-only or missing-key candidate materializes once for its exact source row. A trusted key considers canonical records only within its organization and source. A new key materializes; a previously established key yields an observed or conflict outcome. Accepted history is ordered by source admission sequence and source row position. Comparison includes published predecessors and earlier rows in the active execution, including earlier writes in the caller's page transaction. Later executions, unpublished predecessors and issues contribute no accepted financial facts.
+
+| Comparable fact | Rule |
+| --- | --- |
+| Currency, effective scale and civil date | Each mismatch has its own code. |
+| Primary magnitude | Compare exact minor units when currency and scale agree. |
+| Direction | Nonzero direction must agree. At zero, an absent direction may enrich to the first known direction. A later differing known direction conflicts. Canonical direction is immutable. |
+| Gross, fee and net | Compare each present component to its first accepted present value for the same unit. Missing values are compatible. Preserve exact signs. |
+| Exact instant | Compare two present timestamps in UTC. Missing instants may enrich the evidence. Offsets are stored per observation and the civil date remains a separate fact. |
+| Reference, settlement reference and description | Preserve each accepted value. Differences affect the projection without introducing financial conflicts. |
+
+History queries are scoped by tenant, source, transaction and accepted outcomes, using `observation_transaction_outcomes`. Lookup uses `transaction_stable_external_key` and holds use `observation_rejected_identity` and the scoped observation index. Queries fetch at most the first present value per relevant field or two distinct reference/instant values. Ordering across executions joins execution and source-row metadata. PostgreSQL may still scan or sort long hot-key histories, especially when determining that a repeated field has only one distinct value. Measure those costs in Phase 3.6.
+
+### Fenced writes and read visibility
+
+`WriteNormalizationOutcome` accepts an internal claim and a historically interpreted row. The supplied evidence includes exact organization, source, batch, confirmed validation, publication revision, evaluator, row ID and position. The writer verifies those pins against the active execution and scoped published evidence. The interpreted values must come from an authorized Prepared replay. Tests use the existing member replay or explicitly identified synthetic inputs. Phase 3.4 owns the worker-scoped producer and credential lifecycle.
+
+Writes lock the organization with `FOR KEY SHARE`, then the scoped source and execution with `FOR UPDATE`. The writer checks work revision, claim token, PostgreSQL clock expiry and earliest unpublished source sequence. It checks the lease again before returning. Within the caller's `READ COMMITTED` transaction, the partial unique index resolves stable-key races. The writer uses the exact index conflict target and loads any winner in a fresh statement. The row-outcome uniqueness tuple has its own exact conflict target. A local savepoint can discard a losing provisional canonical insert before inspecting the winning row. Replay verifies execution, canonical identity, expected outcome, safe reasons and all immutable projected fields against business order. The enclosing page can roll back both records and deferred origin checks. No cursor, execution, or publication transition is owned by this writer. [PostgreSQL row locks](https://www.postgresql.org/docs/18/explicit-locking.html), [PostgreSQL READ COMMITTED](https://www.postgresql.org/docs/18/transaction-iso.html)
+
+`PublishedTransactionEvidence` scopes the canonical lookup to the organization and evaluates current evidence visibility in one SQL statement. Published conflicts and published rejections with the exact same trusted key within the source add independent holds. Zero and row identity are additional independent reasons. Later observations do not clear holds. Accepted published evidence supplies unique or ambiguous reference and settlement reference values, the first nonempty description when disclosure is authorized by the caller, the unambiguous UTC instant with historical offset and observation ID, and exact optional Money values with observation IDs. Internal DTOs omit raw cells, file paths, mapping snapshots and external keys. Original-evidence authorization remains at Ingestion.
+
+### Overlap scenario oracle
+
+| Metric | Expected | Verified |
+| --- | ---: | ---: |
+| Canonical transactions | 11 | 11 |
+| Materialized outcomes | 11 | 11 |
+| Observed outcomes | 4 | 4 |
+| Conflicts | 2 | 2 |
+| Rejections | 2 | 2 |
+| Held identities | 4 | 4 |
+| Eligible identities | 4 | 4 |
+
+The PostgreSQL scenario processes three overlapping exports, an independent source within the tenant, and an independent tenant. It attempts later claims first and observes rejection until their predecessors publish. It verifies exact monetary components, fallback rows, optional enrichment, reference ambiguity and early and late rejections under the same trusted key. Synthetic claims and publication transitions establish the storage and projection behavior. Live admission, scoped worker replay, claim acquisition, cursor checkpoints, retries and audited atomic publication remain Phase 3.4.

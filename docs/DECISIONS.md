@@ -227,9 +227,9 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 ## D023 · Source identity and immutable observations
 
-**Status** — Phase 3.2 implements the source contract, trusted key constraint and immutable observation records. Source-policy workflows and overlap decisions belong to Phase 3.3. D018 checks within-file repeats.
+**Status** — Phase 3.2 implements persistent source contracts and lineage. Phase 3.3 implements authorized registration, validated operator attestation and trusted-key resolution. D018 checks within-file repeats.
 
-**Proposal** — Require an immutable source contract and exact mapping attestation for stable external identity. Enforce tenant/source key uniqueness. Fall back to distinct source row identity when there is no trusted key. Preserve one immutable outcome per published evidence row, using multiple observations to document overlapping exports.
+**Decision** — Require an immutable source contract and explicit attestation of the exact confirmed mapping for stable external identity. Enforce tenant/source key uniqueness. Fall back to distinct source row identity when there is no trusted key. Preserve one immutable outcome per published evidence row, using multiple observations to document overlapping exports.
 
 **Trade-off** — A file hash protects exact-file retries. It misses changed exports with overlapping records. A heuristic based on amount, date or reference can collapse legitimately distinct transactions. Row identity preserves both and can leave possible repeat observations for review.
 
@@ -243,9 +243,9 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 ## D025 · Conflict holds and the reconciliation boundary
 
-**Status** — Phase 3.0 architecture approved. Implementation and product policy belong to later checkpoints.
+**Status** — Phase 3.3 implements the approved published evidence and eligibility reasons. Matching and correction remain later checkpoints.
 
-**Proposal** — Preserve canonical financial facts on conflict. Keep partial enrichment on immutable observations. Hold new automatic reconciliation eligibility for published conflicts and trusted-key rejections. Expose a bounded published view and eligibility provenance to Phase 4. Corrections, supersession, reversal linking and full exception adjudication need separate approval.
+**Decision** — Preserve canonical financial facts on conflict. Keep partial enrichment on immutable observations. Exclude published conflicts, published trusted-key rejections, zeros and transactions using row identity from automatic reconciliation eligibility. Multiple reasons remain visible and later compatible evidence does not clear a hold. Corrections, supersession, reversal linking and full exception adjudication need separate approval.
 
 **Trade-off** — Latest-observation wins would silently change historical financial inputs. Persisting a competing canonical record would conflate incompatible assertions under one trusted identity. A hold keeps both pieces of evidence and can defer reconciliation until authorized resolution is available. See [Transactions design](TRANSACTIONS.md).
 
@@ -257,13 +257,21 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Rationale** — A scoped FK identifies the row. Reciprocal checks verify its outcome and exact creation relationship without copying raw evidence. A shared execution-row lock rejects appends after publication without granting worker claim authority. Complete publication cardinality, authorization and audit remain application responsibilities. See [implemented schema and boundaries](TRANSACTIONS.md#9-postgresql-records-and-constraints).
 
+## D027 · Versioned comparison and fenced row persistence
+
+**Status** — Implemented in Phase 3.3.
+
+**Decision** — Bind rule version 1 to exact interpreted evidence, the pinned catalog and ordered accepted facts. Compare first accepted present values by source sequence and row position. Preserve currency and scale conflicts separately from like-unit magnitude differences. Keep business rejections distinct from contract and storage failures. Under verified execution authority, use scoped PostgreSQL conflict targets and recheck the winning row in a new statement. Canonical creation and a corresponding outcome join the caller's page transaction.
+
+**Rationale** — Evidence ordering makes optional enrichment reproducible. Published projection queries isolate provisional evidence without duplicating canonical facts. Checking authority and immutable outcome content protects deterministic retries and source scope. Phase 3.4 must supply the authorized worker replay, cursor progress, lifecycle and publication audit. See [the implemented normalization boundary](TRANSACTIONS.md#14-implemented-phase-33-normalization).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
 | --- | --- | --- |
 | Phase 9 | Which PostgreSQL deployment roles own migrations, application traffic, and operational work? Do deployment needs justify row-level security? | Local Compose uses an isolated development owner. Production needs explicit database grants and retention controls. |
 | Phase 2 | Which source, replay, correction, raw evidence access, retention and input policies should be approved? | Resolve at the checkpoints in [Phase 2 status](PHASE-2-STATUS.md#outstanding-product-decisions). |
-| Phase 3 | Approve per-source identity assurance and stable mapping attestation, row-only auto-eligibility, partial outcomes, conflict and rejection holds, and any action for a failed source head. | Determines uniqueness, customer onboarding, recovery and safe input for later matching. |
+| Phase 3.4 | Confirm operational policy for a failed source head. | Determines recovery and whether a blocked source needs a later explicitly authorized release path. |
 | Commercial release | Establish authoritative historical currency coverage targeting 2000-01-01 where available. | Earlier dated evidence remains unsupported in edition 1. |
 | Phase 3 | Confirm customer field disclosure and correction authority. | Determines permitted workflow and evidence access. See [Phase 3 approval gates](TRANSACTIONS.md#13-approval-decisions-and-retained-deferrals). |
 | Phase 4 | What run scope, reference normalization, input evidence, and overlap policy are needed to reproduce results? Can a run resume after committing individual decisions, or must the entire run commit as a unit? | Determines candidate boundaries, recovery and concurrency semantics, storage cost, and reproducibility. |
