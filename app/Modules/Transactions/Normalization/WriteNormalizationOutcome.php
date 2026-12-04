@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Transactions\Normalization;
 
-use App\Modules\Tenancy\TenantContext;
 use App\Modules\Transactions\Enums\NormalizationFailure;
-use App\Modules\Transactions\Enums\NormalizationStatus;
 use App\Modules\Transactions\Enums\ObservationOutcome;
 use App\Modules\Transactions\Enums\TransactionDirection;
 use App\Modules\Transactions\Enums\TransactionIdentityMode;
@@ -28,33 +26,39 @@ use stdClass;
 final readonly class WriteNormalizationOutcome
 {
     public function __construct(
-        private TenantContext $context,
+        private NormalizationAuthority $authority,
         private NormalizerVersions $versions,
         private CurrencyCatalog $catalog,
         private AcceptedObservationHistory $history,
     ) {}
 
-    public function write(NormalizationClaim $claim, PreparedRow $row): PersistedOutcome
+    public function write(NormalizationClaim $claim, PreparedRow $row, bool $requireNew = false): PersistedOutcome
     {
         try {
-            return DB::transaction(function () use ($claim, $row): PersistedOutcome {
+            return DB::transaction(function () use ($claim, $row, $requireNew): PersistedOutcome {
                 [$execution, $mode] = $this->lockAuthority($claim, $row);
                 $rules = $this->versions->resolve($execution->normalizer_version);
                 $input = $rules->normalize($row, $mode, $execution->catalog_version);
                 $existing = $this->existingOutcome($row);
                 if ($existing !== null) {
+                    if ($requireNew) {
+                        throw new NormalizationException;
+                    }
                     $outcome = $this->replay($execution, $row, $rules, $input, $existing);
                 } else {
                     try {
                         // The savepoint discards a newly reserved canonical row if an outcome already won.
                         $outcome = DB::transaction(fn () => $this->append($execution, $row, $rules, $input));
                     } catch (RowOutcomeCollision) {
+                        if ($requireNew) {
+                            throw new NormalizationException;
+                        }
                         $winner = $this->existingOutcome($row) ?? throw new NormalizationException;
                         $outcome = $this->replay($execution, $row, $rules, $input, $winner);
                     }
                 }
 
-                if (! $this->claimedExecution($claim)->exists()) {
+                if (! $this->authority->live($claim)->exists()) {
                     throw new NormalizationException;
                 }
 
@@ -74,49 +78,25 @@ final readonly class WriteNormalizationOutcome
     private function lockAuthority(NormalizationClaim $claim, PreparedRow $row): array
     {
         $pin = $claim->pin;
-        if ($this->context->organizationId() !== $pin->organizationId || $pin != $row->pin || $row->position < 1) {
+        $live = $this->authority->live($claim);
+        if ($pin != $row->pin || $row->position < 1
+            || $this->authority->lock($pin->organizationId, $claim->executionId, $claim->workRevision) === null) {
             throw new NormalizationException;
         }
 
-        $organization = DB::table('organizations')->where('id', $pin->organizationId)->lock('for key share')->first(['id']);
-        $source = DB::table('data_sources')->where('organization_id', $pin->organizationId)->where('id', $pin->sourceId)
-            ->lockForUpdate()->first(['id']);
-        if ($organization === null || $source === null) {
-            throw new NormalizationException;
-        }
-
-        $execution = $this->claimedExecution($claim)->lockForUpdate()->first() ?? throw new NormalizationException;
-        $blocked = NormalizationExecution::query()->where('organization_id', $pin->organizationId)
-            ->where('data_source_id', $pin->sourceId)->where('source_sequence', '<', $execution->source_sequence)
-            ->whereNotIn('status', NormalizationStatus::PUBLISHED)->exists();
-        $validEvaluator = DB::table('import_validations')->where('organization_id', $pin->organizationId)
-            ->where('data_source_id', $pin->sourceId)->where('import_batch_id', $pin->batchId)
-            ->where('id', $pin->validationId)->where('parsing_revision', $pin->parsingRevision)
-            ->where('validator_version', $pin->evaluatorVersion)->exists();
+        $execution = $live->first() ?? throw new NormalizationException;
+        $validEvaluator = $this->authority->evaluatorVersion($execution) === $pin->evaluatorVersion;
         $validRow = DB::table('import_rows')->where('organization_id', $pin->organizationId)
             ->where('import_batch_id', $pin->batchId)->where('processing_revision', $pin->parsingRevision)
             ->where('id', $row->id)->where('source_position', $row->position)->exists();
         $contract = TransactionSourceContract::query()->where('organization_id', $pin->organizationId)
             ->where('data_source_id', $pin->sourceId)->first();
-        if ($blocked || ! $validEvaluator || ! $validRow || $contract === null
+        if (! $validEvaluator || ! $validRow || $contract === null
             || ($contract->identity_mode === TransactionIdentityMode::StableExternal && $pin->evaluatorVersion !== 1)) {
             throw new NormalizationException;
         }
 
         return [$execution, $contract->identity_mode];
-    }
-
-    /** @return Builder<NormalizationExecution> */
-    private function claimedExecution(NormalizationClaim $claim): Builder
-    {
-        $pin = $claim->pin;
-
-        return NormalizationExecution::query()->where('id', $claim->executionId)
-            ->where('organization_id', $pin->organizationId)->where('data_source_id', $pin->sourceId)
-            ->where('import_batch_id', $pin->batchId)->where('import_validation_id', $pin->validationId)
-            ->where('parsing_revision', $pin->parsingRevision)->where('work_revision', $claim->workRevision)
-            ->where('lease_token', $claim->token)->where('status', NormalizationStatus::Processing->value)
-            ->whereRaw('lease_until > clock_timestamp()');
     }
 
     private function existingOutcome(PreparedRow $row): ?stdClass

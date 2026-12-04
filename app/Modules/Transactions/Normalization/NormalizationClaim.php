@@ -14,5 +14,11 @@ final readonly class NormalizationClaim
         public int $executionId,
         public int $workRevision,
         #[SensitiveParameter] public string $token,
+        public int $cursor = 0,
     ) {}
+
+    public function at(int $cursor): self
+    {
+        return new self($this->pin, $this->executionId, $this->workRevision, $this->token, $cursor);
+    }
 }

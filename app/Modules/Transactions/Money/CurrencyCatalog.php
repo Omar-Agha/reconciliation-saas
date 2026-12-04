@@ -18,13 +18,18 @@ final readonly class CurrencyCatalog
     private array $editions;
 
     /** @param array<int, array<string, list<CurrencyPeriod>>> $additionalEditions Trusted test edition definitions */
-    public function __construct(array $additionalEditions = [])
+    public function __construct(array $additionalEditions = [], public int $currentEdition = CurrencyCatalogV1::EDITION)
     {
         if (array_intersect_key(self::EDITIONS, $additionalEditions) !== []) {
             throw new LogicException('Published currency catalog editions cannot be overridden.');
         }
 
         $this->editions = self::EDITIONS + $additionalEditions;
+    }
+
+    public function supports(int $edition): bool
+    {
+        return isset($this->editions[$edition]);
     }
 
     public function resolve(int $edition, string $code, string $civilDate): ResolvedCurrency

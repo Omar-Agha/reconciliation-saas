@@ -235,11 +235,11 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 ## D024 · Bounded checkpoints and audited batch visibility
 
-**Status** — Phase 3.2 implements durable execution state and published query predicates. Live execution and audit belong to Phase 3.4.
+**Status** — Phases 3.2 and 3.4 implement durable execution state, published query predicates and the audited execution lifecycle.
 
-**Proposal** — Pin one normalization execution to one exact Prepared batch. Admit same-source work in explicitly recorded order, checkpoint bounded pages under a revision and lease fence, and publish all outcomes in a single audited state transition. Use PostgreSQL due work and Redis delivery. Add a worker-only Prepared read for the active claim, preserving the existing member gate.
+**Decision** — Pin one normalization execution to one exact Prepared batch. Admit same-source work in explicitly recorded order, checkpoint bounded pages under a revision and lease fence, and publish all outcomes in a single audited state transition. Use PostgreSQL due work and Redis delivery. Add a worker-only Prepared read for the active claim, preserving the existing member gate.
 
-**Trade-off** — Immediate chunk visibility can leak incomplete financial results. A one-transaction bulk import increases lock and rollback cost. The proposed visibility gate avoids both and may pause a source behind a failed predecessor. Abandonment requires an explicit policy.
+**Trade-off** — Immediate chunk visibility can leak incomplete financial results. A one-transaction bulk import increases lock and rollback cost. The execution visibility gate avoids both and may pause a source behind a failed predecessor. Abandonment requires an explicit policy.
 
 ## D025 · Conflict holds and the reconciliation boundary
 
@@ -263,7 +263,17 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Decision** — Bind rule version 1 to exact interpreted evidence, the pinned catalog and ordered accepted facts. Compare first accepted present values by source sequence and row position. Preserve currency and scale conflicts separately from like-unit magnitude differences. Keep business rejections distinct from contract and storage failures. Under verified execution authority, use scoped PostgreSQL conflict targets and recheck the winning row in a new statement. Canonical creation and a corresponding outcome join the caller's page transaction.
 
-**Rationale** — Evidence ordering makes optional enrichment reproducible. Published projection queries isolate provisional evidence without duplicating canonical facts. Checking authority and immutable outcome content protects deterministic retries and source scope. Phase 3.4 must supply the authorized worker replay, cursor progress, lifecycle and publication audit. See [the implemented normalization boundary](TRANSACTIONS.md#14-implemented-phase-33-normalization).
+**Rationale** — Evidence ordering makes optional enrichment reproducible. Published projection queries isolate provisional evidence without duplicating canonical facts. Checking authority and immutable outcome content protects deterministic retries and source scope. Phase 3.4 supplies the authorized worker replay, cursor progress, lifecycle and publication audit. See [the implemented normalization boundary](TRANSACTIONS.md#14-implemented-phase-33-normalization).
+
+## D028 · Wall-clock fences and recovery of normalization claims
+
+**Status** — Implemented in Phase 3.4.
+
+**Decision** — Give every acquired claim a PostgreSQL wall-clock deadline, an opaque UUID and the cursor at acquisition. Require the exact persisted cursor and live token for Prepared replay and checkpoint writes. Recheck the lease at commit for financial checkpoints, exhaustion and publication. Keep delivery reservations independent from claims and recover expired reservations and claims through a bounded due-work sweep.
+
+**Rationale** — A replacement worker needs the execution lock, so a stale writer can finish a statement while preventing a replacement from fencing it. The deferred check rejects a commit after expiry, including when a stale worker still owns the locks. Persisting the starting cursor lets recovery distinguish a lost claim that already checkpointed from one that consumed the retry budget. The additive migration leaves the four existing tables and prior evidence intact.
+
+**Trade-off** — A failed source head retains its sequence and suppresses later work. Retrying the same execution is possible once infrastructure or historical code is restored. Permanently inconsistent evidence requires operational escalation and separate product authorization for any remediation beyond a retry. The scheduler uses the default Horizon queue and durable PostgreSQL reservations, with no scheduler mutex required for correctness.
 
 ## Open questions by phase
 

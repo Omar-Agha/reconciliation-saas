@@ -22,8 +22,10 @@ use App\Modules\Transactions\Normalization\MappingAttestation;
 use App\Modules\Transactions\Normalization\NormalizationException;
 use App\Modules\Transactions\Normalization\NormalizationStorageException;
 use App\Modules\Transactions\Normalization\PreparedPin;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 final readonly class AttestNormalizationMapping
 {
@@ -76,7 +78,7 @@ final readonly class AttestNormalizationMapping
 
                     return new MappingAttestation(
                         $pin, $contract->id, $contract->contract_version, $validation->mapping_version_id,
-                        $mapping['bindings']['external_id'], $actor->id, now()->toImmutable(),
+                        $mapping['bindings']['external_id'], $actor->id, CarbonImmutable::parse((string) DB::scalar('SELECT clock_timestamp()::text')),
                     );
                 });
         } catch (QueryException $failure) {

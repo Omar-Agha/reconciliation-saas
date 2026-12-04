@@ -7,7 +7,9 @@ namespace App\Modules\Transactions\Models;
 use App\Modules\Transactions\Enums\NormalizationFailure;
 use App\Modules\Transactions\Enums\NormalizationStatus;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * @internal Access from authorized Transactions actions only.
@@ -32,6 +34,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $next_dispatch_at
  * @property string|null $lease_token
  * @property CarbonImmutable|null $lease_until
+ * @property int|null $claim_start_position
  * @property int $consecutive_failures
  * @property int $last_source_position
  * @property bool $input_exhausted
@@ -48,6 +51,29 @@ final class NormalizationExecution extends Model
     public $timestamps = false;
 
     protected $visible = ['id', 'status', 'published_at'];
+
+    /** @param Builder<self> $query */
+    public function scopeSourceHead(Builder $query): void
+    {
+        $query->whereNotExists(function (QueryBuilder $previous): void {
+            $previous->selectRaw('1')->from('normalization_executions as predecessor')
+                ->whereColumn('predecessor.organization_id', 'normalization_executions.organization_id')
+                ->whereColumn('predecessor.data_source_id', 'normalization_executions.data_source_id')
+                ->whereColumn('predecessor.source_sequence', '<', 'normalization_executions.source_sequence')
+                ->whereRaw("predecessor.status IN ('pending', 'processing', 'failed')");
+        });
+    }
+
+    /** @return array{materialized_count:int, observed_count:int, conflict_count:int, rejected_count:int} */
+    public function outcomeCounts(): array
+    {
+        return [
+            'materialized_count' => $this->materialized_count,
+            'observed_count' => $this->observed_count,
+            'conflict_count' => $this->conflict_count,
+            'rejected_count' => $this->rejected_count,
+        ];
+    }
 
     protected function casts(): array
     {

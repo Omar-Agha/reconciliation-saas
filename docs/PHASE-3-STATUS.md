@@ -6,6 +6,10 @@ Phase 2, including Phase 2.6.1, is architecturally accepted for development as s
 
 Phase 3.0 was approved at `99f031c`, Phase 3.1 at `d66b8ed` and Phase 3.2 at `406d51e`. Phase 3.3 inherits 261 passing PostgreSQL tests and 1,984 assertions. Local edits in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php` were captured for byte comparison.
 
+## Phase 3.4 implementation and verification
+
+Phase 3.3 was architecturally approved at `bc07eb5`. Phase 3.4 supplies the explicit Prepared admission and retry actions, safe member progress, worker-only Prepared replay, bounded page commits and audited publication. PostgreSQL owns source order, claims, retry budgets and dispatch reservations. Redis and Horizon deliver revision-qualified jobs. The [Phase 3.4 record](PHASE-3.4-STATUS.md) tracks independent verification, measurements and remaining gates. Phase 3.5 requires separate architectural approval.
+
 ## Phase 3.3 implementation and verification
 
 | Unit | Implementation | Verification |
@@ -17,7 +21,7 @@ Phase 3.0 was approved at `99f031c`, Phase 3.1 at `d66b8ed` and Phase 3.2 at `40
 | Published eligibility and evidence | Implemented and verified | The overlap oracle verified 11 canonical transactions and materializations, 4 observations, 2 conflicts, 2 rejections, 4 held and 4 eligible. Additional fixtures verify later visibility, multiple reasons and accepted-history provenance. |
 | Scenario, regression and handoff | Verified for architectural review | Focused pure tests passed 18 tests with 84 assertions. Focused PostgreSQL passed 15 tests with 142 assertions, including independent locks, serialization SQLSTATE and available identity/history/hold indexes. Full PostgreSQL regression passed 294 tests with 2,210 assertions. Larastan, isolated-candidate Pint and documentation checks passed. |
 
-Phase 3.3 adds internal source registration and attestation actions, versioned rule and row writer components, scoped accepted-history queries and published evidence DTOs. Verification uses eligible synthetic executions and authorized historic evaluator replay. Production worker evidence reads, execution admission, claims, cursor advancement, recovery and audited publication remain Phase 3.4 work. See the [implemented behavior and overlap oracle](TRANSACTIONS.md#14-implemented-phase-33-normalization).
+Phase 3.3 adds internal source registration and attestation actions, versioned rule and row writer components, scoped accepted-history queries and published evidence DTOs. Verification uses eligible synthetic executions and authorized historic evaluator replay. Phase 3.4 supplies the production execution lifecycle in the section above. See the [implemented behavior and overlap oracle](TRANSACTIONS.md#14-implemented-phase-33-normalization).
 
 Pest used the guarded `reconciliation_test` database with a process-local 512 MiB PHP limit. No production PHP setting, migration, historical evaluator or currency catalog changed. Frontend checks were outside scope because no frontend files or shared frontend contracts changed. The unrelated developer diff matches the starting bytes. The development database was outside the test configuration.
 

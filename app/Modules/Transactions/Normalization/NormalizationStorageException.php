@@ -14,6 +14,13 @@ final class NormalizationStorageException extends RuntimeException
         parent::__construct('transaction_storage_failure');
     }
 
+    public function retryable(): bool
+    {
+        return str_starts_with($this->sqlState, '08') || in_array($this->sqlState, [
+            '40001', '40P01', '55P03', '57014', '57P01', '57P02', '57P03', '53300',
+        ], true);
+    }
+
     public static function fromDatabase(PDOException $failure): self
     {
         // Laravel's nested transaction wrapper can omit an alphanumeric SQLSTATE.

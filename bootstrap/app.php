@@ -7,6 +7,7 @@ use App\Modules\Ingestion\Console\DispatchPendingEvidenceChecks;
 use App\Modules\Ingestion\Console\DispatchPendingImportParses;
 use App\Modules\Ingestion\Console\DispatchPendingImportValidations;
 use App\Modules\Ingestion\Console\PruneUnreferencedImportObjects;
+use App\Modules\Transactions\Console\DispatchPendingNormalizations;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,7 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             '^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST), '/').'$',
         ], subdomains: false);
     })
-    ->withCommands([ProvisionPlatformAdministrator::class, DispatchPendingEvidenceChecks::class, DispatchPendingImportParses::class, DispatchPendingImportValidations::class, PruneUnreferencedImportObjects::class])
+    ->withCommands([ProvisionPlatformAdministrator::class, DispatchPendingEvidenceChecks::class, DispatchPendingImportParses::class, DispatchPendingImportValidations::class, PruneUnreferencedImportObjects::class, DispatchPendingNormalizations::class])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['token']);
         $exceptions->shouldRenderJsonWhen(
