@@ -18,8 +18,10 @@
 | **Import batch** | A traceable upload for one source that can be parsed, validated, and confirmed with a captured interpretation. Worker retries belong to this same batch. |
 | **Source row** | Original row values and their location in the uploaded file, including the sheet or record position where applicable. |
 | **Prepared input** | Published source rows and the exact mapping and validation revision the operator confirmed. This is the Ingestion handoff to Transactions. |
-| **Normalized transaction** | A typed financial record derived from source evidence, with original values still available through its provenance. |
-| **Rule version** | An immutable set of matching conditions, strategy priorities, and confirmation criteria. |
+| **Normalized transaction** | A typed canonical financial record derived from source evidence, with a stable internal identity and creation provenance. |
+| **Transaction observation** | Proposed Phase 3 record of one published source row's normalization outcome. New observations can add evidence for an existing transaction. |
+| **Normalization version** | A pinned version of the Phase 3 conversion, identity and outcome rules, with a separately pinned currency catalog edition. |
+| **Reconciliation rule version** | An immutable set of matching conditions, strategy priorities, and confirmation criteria. |
 | **Reconciliation run** | An execution of a rule snapshot against a defined scope of eligible transactions in selected sources. |
 | **Candidate** | A transaction or bounded group that satisfies selection criteria and is eligible for strategy evaluation. |
 | **Match group** | A proposed or confirmed relationship between transactions across sources, with its supporting evidence and decision history. |
@@ -37,10 +39,11 @@ These entities and relationships guide phase planning. Their schema, naming, and
 | `Organization` and `Membership` | Tenancy owns organization membership and each user’s role in that organization. |
 | `DataSource` | Implemented organization-owned source identity. Includes classification, optional account label, currency and timezone defaults, and an active or archived state. The same source can contain multiple currencies. Archival preserves its identity and history. |
 | `ImportBatch` | Implemented organization/source upload aggregate. Contains protected original-file metadata, canonical SHA-256 identity, lifecycle state, revision, and integrity outcome. A published batch pins the parser version, effective profile, structural metadata and source row revision. Cancellation and failure preserve the original. |
-| `ImportRow` | Implemented immutable evidence record with tenant-qualified batch and stable source position. Ordered typed cells preserve original text, XLSX stored numeric lexemes, and sparse positions. Only a complete parse publishes rows. Later validation will pin parser and mapping provenance. |
+| `ImportRow` | Implemented immutable evidence record with tenant-qualified batch and stable source position. Ordered typed cells preserve original text, XLSX stored numeric lexemes, and sparse positions. Only a complete parse publishes rows. The validation revision links to that published parse. |
 | `MappingTemplate` and `MappingVersion` | Implemented source-specific reusable templates with immutable versions and an exact structure signature. An archived template preserves every published version. |
 | `ImportValidation` and `ImportValidationError` | A revision pins one published row set, a saved version or inline mapping, resolved settings and evaluator version. Completed counts and safe diagnostics are immutable. A Prepared batch identifies its successful confirmation revision and actor. |
-| `Transaction` and `Money` | Transactions owns normalized records. Each record links to its source and row and may carry an external identity, match reference, effective date or timestamp, signed amount, and currency. `Money` carries exact amount and currency metadata. |
+| `FinancialTransaction` and `Money` (proposed) | Transactions owns immutable primary magnitude, direction, currency and scale, civil date, source and optional trusted external key. Exact `Money` represents a signed minor-unit count inside the domain. |
+| `TransactionObservation` and `NormalizationExecution` (proposed) | An execution pins the Prepared evidence, normalization version and catalog edition. Each immutable observation links the published row, execution and any canonical transaction, with its outcome and any accepted optional facts. |
 | `RuleVersion` and `ReconciliationRun` | Reconciliation owns immutable rule versions and runs tied to an organization, source selection, captured inputs, and execution outcomes. |
 | `MatchGroup`, `Allocation`, and `ReconciliationDecision` | Reconciliation owns proposed relationships, confirmed portions of participating records, and confirmation, rejection, or reversal history. |
 | `ExceptionCase` and `InvestigationNote` | Exceptions owns investigation status, classifications, resolution reasons, and notes linked to the relevant transactions, proposed matches, or runs. |
@@ -48,7 +51,7 @@ These entities and relationships guide phase planning. Their schema, naming, and
 
 ### Money and record interpretation
 
-- Store a signed integer count of minor units plus an explicit currency code. Use a defined set of supported currency codes and pin the currency scale used during normalization so historical values remain interpretable. Preserve source text separately from its parsed value.
+- Use exact integer minor units with an explicit supported currency code and pinned effective scale. Phase 3 proposes a signed Money value with primary transaction amounts persisted as nonnegative magnitude and separate direction. Preserve source text separately from its interpreted value. See [Transactions money design](TRANSACTIONS.md#3-exact-money-and-currency).
 - Parse decimal text directly into integer minor units with an explicitly configured number format. Spreadsheet parsing must also deliver exact numeric values to normalization. Reject values that cannot be represented exactly at the supported scale or that exceed the supported range, including integer bounds for magnitude and aggregate calculations. The initial import policy performs zero rounding. Any future rounding requires a defined operation, scale, and mode with the pre-rounding value retained.
 - Define what signs mean per source, including debit and credit fields, so a rule can compare expected financial directions across sources. Record source amount, sign, and date semantics in the normalization configuration. Preserve date-only values as dates and require explicit timezone interpretation for source timestamps that lack an offset when an instant is needed.
 - Store allocations as positive magnitudes in the transaction’s currency. Remaining capacity is the transaction’s absolute reconcilable amount less active confirmed allocations. A zero amount has no allocatable capacity. Amount and currency comparisons use the rule’s direction and amount semantics explicitly.
@@ -56,9 +59,9 @@ These entities and relationships guide phase planning. Their schema, naming, and
 ### Provenance and repeat processing
 
 - Keep original files in private storage and retain source row values and positions, the mapping and normalization versions, and the link from each accepted record to its evidence. Record rejected rows with structured errors visible to authorized users. Keep row values out of general application logs.
-- Propose one canonical batch per exact file hash in organization and source scope. A remap before preparation creates a new validation revision on the existing evidence. A correction after preparation requires an approved replacement policy with a recorded relationship to the original.
+- Ingestion enforces one canonical batch per exact file hash in organization and source scope. A remap before preparation creates a new validation revision on the existing evidence. A correction after preparation requires an approved replacement policy with a recorded relationship to the original.
 - Keep each source row by position through Phase 2 and preserve ambiguous duplicates for review. In Phase 3, prefer a stable external transaction identity when its source contract guarantees uniqueness. Otherwise use replay-safe source row identity, with separate review for possible overlap. Equal amounts, dates, and references can describe distinct transactions.
-- Phase 2 passes validated decimal text, source positions and explicit date, currency and direction semantics with the captured mapping. Phase 3 applies supported currency scales, range checks and financial transaction identity. See [Ingestion design](INGESTION.md) for the proposed contract.
+- Phase 2 passes interpreted decimal text, source positions and date, currency and direction semantics with the captured mapping. The Phase 3 proposal adds supported currency scales, range checks, source-scoped transaction identity and explicit rejection or conflict outcomes. A proposed published conflict or trusted-key rejection holds eligibility for new reconciliation while preserving the original transaction and prior decisions. See [Ingestion evidence](INGESTION.md#phase-3-integration-boundary) and [Transactions design](TRANSACTIONS.md).
 
 ### Matching and historical evidence
 

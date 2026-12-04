@@ -17,7 +17,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 2 — Data sources, file ingestion, and column mapping
 
-**Status — Phase 2.4 approved and Phase 2.5 verified.** The customer panel supports source management and the complete resumable ingestion workflow through immutable Prepared imports. Mapping templates, validation history, and authorized evidence and diagnostics are available. Phase 2.5 awaits architectural review before Phase 2.6. The [Ingestion design](INGESTION.md) defines the domain and state transitions, and the [Phase 2 status record](PHASE-2-STATUS.md) tracks all six implementation assignments.
+**Status — Accepted for development through Phase 2.6.1.** The customer panel supports source management and the resumable ingestion workflow through immutable Prepared imports. The accepted baseline is `27c20df`, including exact historical evaluator replay in `655a980`. Production deferrals remain open, with remaining XML resource-access verification required before exposure to untrusted customer uploads. See [Ingestion design](INGESTION.md), [Phase 2 status](PHASE-2-STATUS.md) and the [closure review](PHASE-2.6.1-REVIEW.md).
 
 - An authorized member can configure a data source, upload supported CSV and Excel (.xlsx) files, preview rows, and select or reuse a column mapping. Batch history shows processing status and errors with actionable row references.
 - Upload validation rejects unsupported, malformed, or oversized inputs according to documented limits. The parser treats formulas as untrusted input and reports unsupported mapped cells with row references. Source files are stored privately and verified tenant authorization is required to retrieve them.
@@ -25,9 +25,12 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 3 — Financial transaction domain and normalization
 
+**Status — Phase 3.0 design submitted for approval.** Implementation requires separate authorization. Proposed checkpoints are 3.1 Money and currency, 3.2 transaction domain and persistence, 3.3 identity and lineage, 3.4 Prepared integration and execution, 3.5 Filament workflow, and 3.6 correctness, integration and performance audit. See [Transactions design](TRANSACTIONS.md) and [Phase 3 checkpoints](PHASE-3-STATUS.md#proposed-implementation-checkpoints).
+
 - Prepared input normalizes into exact monetary amounts with explicit currency, date and source identity, and a traceable link to the original row and confirmed validation. CSV and Excel fixtures cover multiple currency precisions, invalid precision, invalid dates, and range boundaries.
-- Validation and duplicate outcomes are visible in import results. Retrying normalization cannot duplicate transactions, and independently valid rows with identical economic fields are handled using the approved source identity policy.
+- Normalization outcome totals, overlapping observations, conflicts and rejections are visible to authorized users. Retrying normalization cannot duplicate outcomes or transactions, and independently valid rows with identical economic fields are handled using the approved source identity policy.
 - Tenant-scoped transaction views show normalized values and authorized access to original evidence. Database and application tests reject cross-organization references and unauthorized reads.
+- The 99,999-row Prepared envelope processes with bounded memory. Demonstrate PostgreSQL publication and audit atomicity, crash and broker-loss recovery, historical version compatibility and safe concurrent normalization, then verify the bounded eligibility read boundary for Phase 4.
 
 ## Phase 4 — Reconciliation domain and matching engine
 

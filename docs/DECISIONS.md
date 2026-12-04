@@ -217,14 +217,46 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Consequences.** A semantics change requires a new evaluator version. A refactor can retain its number only after equivalence is established against golden and integration fixtures. This rule applies to exact decimal and date helpers, timezone and day-system interpretation, direction and identifier rules, repeated identifier selection and mapping input semantics. Retain older implementations for as long as evidence references them. Deploy a new implementation before making it current, and include all referenced versions in any rollback build. The Prepared reader checks the active tenant member's original-evidence permission and uses the pinned mapping, effective settings and passed validation without consulting current source defaults. See the [closure review](PHASE-2.6.1-REVIEW.md).
 
+## D022 · Exact Money and versioned currency metadata
+
+**Status** — Proposed in Phase 3.0. Narrows the representation in D004, whose exactness and evidence requirements still apply.
+
+**Proposal** — Use bounded signed `bigint` minor units in Money and a primary magnitude plus explicit source direction in canonical records. Store effective scale and pin an immutable, reviewed ISO-derived fiat catalog edition. Accept surplus fractional zeros because the converted value is exact. Reject nonzero excess precision, unsupported currencies and range violations.
+
+**Trade-off** — Bounded exact numeric would extend amount range with additional conversion and validation complexity. A repository catalog pins historical meaning across deploys. A current-only currency feed would make replay dependent on external changes.
+
+## D023 · Source identity and immutable observations
+
+**Status** — Proposed in Phase 3.0. D018's accepted validation checks within-file repeats. Cross-export identity is a new decision.
+
+**Proposal** — Require an immutable source contract and exact mapping attestation for stable external identity. Enforce tenant/source key uniqueness. Fall back to distinct source row identity when there is no trusted key. Preserve one immutable outcome per published evidence row, using multiple observations to document overlapping exports.
+
+**Trade-off** — A file hash protects exact-file retries. It misses changed exports with overlapping records. A heuristic based on amount, date or reference can collapse legitimately distinct transactions. Row identity preserves both and can leave possible repeat observations for review.
+
+## D024 · Bounded checkpoints and audited batch visibility
+
+**Status** — Proposed in Phase 3.0.
+
+**Proposal** — Pin one normalization execution to one exact Prepared batch. Admit same-source work in explicitly recorded order, checkpoint bounded pages under a revision and lease fence, and publish all outcomes in a single audited state transition. Use PostgreSQL due work and Redis delivery. Add a worker-only Prepared read for the active claim, preserving the existing member gate.
+
+**Trade-off** — Immediate chunk visibility can leak incomplete financial results. A one-transaction bulk import increases lock and rollback cost. The proposed visibility gate avoids both and may pause a source behind a failed predecessor. Abandonment requires an explicit policy.
+
+## D025 · Conflict holds and the reconciliation boundary
+
+**Status** — Proposed in Phase 3.0.
+
+**Proposal** — Preserve canonical financial facts on conflict. Keep partial enrichment on immutable observations. Hold new automatic reconciliation eligibility for published conflicts and trusted-key rejections. Expose a bounded published view and eligibility provenance to Phase 4. Corrections, supersession, reversal linking and full exception adjudication need separate approval.
+
+**Trade-off** — Latest-observation wins would silently change historical financial inputs. Persisting a competing canonical record would conflate incompatible assertions under one trusted identity. A hold keeps both pieces of evidence and can defer reconciliation until authorized resolution is available. See [Transactions design](TRANSACTIONS.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
 | --- | --- | --- |
 | Phase 9 | Which PostgreSQL deployment roles own migrations, application traffic, and operational work? Do deployment needs justify row-level security? | Local Compose uses an isolated development owner. Production needs explicit database grants and retention controls. |
 | Phase 2 | Which source, replay, correction, raw evidence access, retention and input policies should be approved? | Resolve at the checkpoints in [Phase 2 status](PHASE-2-STATUS.md#outstanding-product-decisions). |
-| Phase 3 | Which source identifiers are stable, and how should overlapping exports or conflicting source values be resolved? | Determines transaction uniqueness, duplicate adjudication, and replay semantics. |
-| Phase 3 | Which currencies, scales, date formats, time zones, and sign conventions are supported initially? How are rejected values corrected while preserving original evidence? | Determines normalization, range validation, and exact comparison behavior. |
+| Phase 3 | Approve per-source identity assurance and stable mapping attestation, row-only auto-eligibility, partial outcomes, conflict and rejection holds, and any action for a failed source head. | Determines uniqueness, customer onboarding, recovery and safe input for later matching. |
+| Phase 3 | Approve initial currencies and supported history, financial semantics, customer field disclosure and correction authority. | Determines exact comparison, permitted workflow and evidence access. See [Phase 3 approval gates](TRANSACTIONS.md#13-approval-decisions-and-retained-deferrals). |
 | Phase 4 | What run scope, reference normalization, input evidence, and overlap policy are needed to reproduce results? Can a run resume after committing individual decisions, or must the entire run commit as a unit? | Determines candidate boundaries, recovery and concurrency semantics, storage cost, and reproducibility. |
 | Phase 5 | Who can confirm or reverse a manual match, and which actions require a second approver? | Determines permissions, state changes, and audit detail. |
 | Phases 6–9 | Which fields can operational staff view, and is time-bound support access to tenant data ever required? | Affects privacy boundaries, audit obligations, and incident handling. |

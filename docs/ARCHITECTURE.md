@@ -1,6 +1,6 @@
 # Architecture
 
-The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. Phase 2.1 adds Data Sources and its customer resource. Phase 2.2 adds private Ingestion evidence and batch workflow.
+The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. Phase 2 implements Data Sources and Ingestion, including historical replay of Prepared evidence under member authorization.
 
 ## Technology stack
 
@@ -53,7 +53,7 @@ Platform authority comes from an explicit user flag set by `platform:grant-admin
 | Tenancy | Organizations, invitations, membership lifecycle, tenant roles, and organization context. | Associates Identity and Access users with organizations and supplies tenant authorization to customer operations. |
 | Data Sources | Organization-owned source definitions and source configuration. | Supplies scoped source metadata to Ingestion and Reconciliation. |
 | Ingestion | Private source files, import batches, column mappings and templates, raw records, validation outcomes, and preparation. | Uses scoped Data Sources metadata and exposes prepared input to Transactions beginning in Phase 3. |
-| Transactions | Normalized financial transactions, exact monetary representation, transaction identities, and applicable source relationships. | Consumes prepared Ingestion input, retains row provenance, and exposes scoped financial records to Reconciliation and Reporting. |
+| Transactions (Phase 3 proposal) | Money and currency policy, transaction identity, canonical financial facts, observation outcomes and normalization executions. | Consumes the exact Prepared Ingestion evidence, preserves row provenance and exposes a bounded published projection to Reconciliation. |
 | Reconciliation | Rule versions, runs, candidate selection, matching strategies, match groups, allocations, and reversal of decisions. | Reads Transactions and Data Sources. Exposes decisions to Exceptions, Reporting, and Audit. |
 | Exceptions | Review items, classifications, investigation notes, and resolution workflow. | Reads reconciliation outcomes and calls authorized Reconciliation actions for financial decisions. |
 | Reporting | Tenant-scoped report generation, export formatting, and report access. | Reads authorized transaction, reconciliation, and exception results. |
@@ -94,6 +94,10 @@ Phase 2.4 adds source-specific immutable mapping versions and an inline alternat
 Phase 2.5 connects the application operations to customer Filament resources. The batch detail route derives stages and available actions from the committed batch. Livewire action arguments carry only the inputs needed by the backend, including the displayed revision on confirmation. The resource pages re-establish tenant scope for each action and query. Private temporary uploads, bounded raw previews, and safe diagnostic reads are separate access paths. The original delivery boundary and PostgreSQL state transitions remain shared with other entry points.
 
 Phase 2.6 protects registered batch evidence before parsing creates dependent rows and bounds recovery scheduling with expiring mutexes. Phase 2.6.1 adds an internal Prepared cursor, with existing tenant and original-evidence permissions. It resolves the exact passed validation's retained evaluator and pinned settings against published source rows. The stored original verification provides provenance and the original-download path can reverify the bytes independently. See the [integration review](PHASE-2.6-REVIEW.md), [capacity measurements](PHASE-2.6-BENCHMARKS.md) and [closure review](PHASE-2.6.1-REVIEW.md).
+
+## Phase 3 transaction boundary
+
+Phase 3.0 proposes a Transactions module inside the monolith. Ingestion retains its immutable originals, published cells, exact confirmation and historical evaluator. The proposed normalization worker reads one claimed execution through the shared Prepared traversal, with separate scoped authority from the member original-evidence path. PostgreSQL owns durable request order, work fences and checkpoints, identity and publication. Redis and Horizon deliver work. Each bounded page commits its outcomes and cursor. A single audited execution transition exposes the completed batch. Reconciliation consumes published tenant-scoped records and eligibility through a named read interface. See [Transactions design](TRANSACTIONS.md) and [Phase 3 status](PHASE-3-STATUS.md) for the proposal and approval gates.
 
 ## Tenancy and access
 

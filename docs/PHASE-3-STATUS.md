@@ -1,0 +1,63 @@
+# Phase 3 status
+
+## Baseline and authorization
+
+Phase 2, including Phase 2.6.1, is architecturally accepted for development as stated in the Phase 3.0 brief. The starting HEAD was `27c20df` on `main`, with historical evaluator resolution and Prepared replay in `655a980`. The [Phase 2.6.1 verification record](PHASE-2.6.1-REVIEW.md) and [Phase 2 status](PHASE-2-STATUS.md#261--architectural-closure-and-historical-replay) record 155 passing PostgreSQL tests and 1,274 assertions. Those results are inherited baseline evidence.
+
+Phase 3.0 covers architecture design for transaction normalization. Implementation, schema changes, application tests, and Phase 3.1 require subsequent authorization. Local edits already existed in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php`. The starting diff was captured for comparison.
+
+## Phase 3.0 verification units
+
+| Unit | Design status | Evidence and checks |
+| --- | --- | --- |
+| Repository and boundary review | Reviewed | Inspected the requested project documents, Git history, Prepared reader, evaluator, exact decimal and dates, mappings, tenant and audit entry points, scheduling and migrations. Verified the baseline and recorded the findings below. |
+| Domain, financial identity and persistence | Drafted and reviewed for design | Checked exact-money examples and overlapping-fixture totals. Reviewed scoped FK targets against the evidence migrations, and recorded proposed outcome and origin constraints. |
+| Execution, access and integration | Drafted and reviewed for design | Traced member and worker access, source lock ordering, scoped publication, stale work and audit behavior against the baseline. Recorded the Phase 4 read and eligibility recheck contract. |
+| Roadmap and handoff | Design ready for approval | Checked local links and anchors, table shape, all 17 invariants and all six proposed checkpoints. Compared the unrelated developer diff byte-for-byte. Implementation evidence remains pending. |
+
+## Architectural findings
+
+- The current Prepared reader is member-only and uses the original-evidence gate. The worker needs a narrower authority tied to an exact claimed execution. Organization context alone grants no evidence authority.
+- The Phase 2 stable-ID toggle checks repeated values inside one file. It records no assurance regarding accounts, identifier lifetimes or overlap between files. Source identity policy needs an explicit Phase 3 boundary.
+- Phase 2 interprets dates, exact decimal strings, currency syntax and source direction. Supported currency, currency scale and transaction range remain normalization decisions.
+- Prepared evidence is already published and frozen. Normalization can reuse keyset paging and historical evaluator resolution and keep its due times, leases, audit and publication state separate.
+
+
+## Proposed implementation checkpoints
+
+Each checkpoint requires authorization. All implementation and implementation verification remain pending. The identifiers refer to the [financial invariant catalog](TRANSACTIONS.md#10-financial-invariant-catalog).
+
+| Checkpoint | Scope and deliverables | Dependencies and invariants | Acceptance evidence | Exclusions |
+| --- | --- | --- | --- | --- |
+| **3.1 Money and currency foundation** | Typed exact Money, currency editions/resolver, exact conversion and checked arithmetic; representative financial fixtures. | Approve launch currency set, supported history, range and precision policy. I01–I05. | Golden conversion for USD/JPY/KWD, trailing zeros and rejection, historical lookup, 64-bit boundaries, guarded arithmetic and deterministic serialization. Contrast dates vs instants using Prepared fixtures. | Database schema, source policy, queues and workflow. |
+| **3.2 Financial transaction domain and persistence** | Add source contract, execution, transaction and lineage schema together so scoped FK and origin guarantees are testable. Implement core transaction values, provenance shapes, legal states and scoped repositories. | 3.1, approved financial fields, source contract and PostgreSQL 18. I05–I10, I12, I14. | PostgreSQL tests of scoped keys and restrictive delete, immutable financial facts, execution shape, publication predicates and origin/observation integrity. Test fixtures and migrations preserve historical evidence. | Public action entry points, normalized writes from live imports, scheduling and UI. |
+| **3.3 Identity, normalization rules and lineage** | Pure row interpretation from the replay result, source-policy registration and attestation, idempotent row outcome and overlap resolution under the same source lock. Produce bounded accepted-observation and issue projections. | 3.1–3.2; approved key assurance, comparison and holds. I01–I11, I13–I16. | PostgreSQL fixtures prove all identity scenarios, partial enrichment, conflict and rejection holds, raw evidence ownership and independent connections racing stable or row key constraints. Use supplied pinned evidence and synthetic claims. | Customer dispatch, historical re-normalization, correction resolution and matching. |
+| **3.4 Prepared integration and execution** | Durable admission sequence, worker-scoped Prepared path, idempotent starts/retries, version compatibility, bounded page transactions, scheduler recovery, status gate and audit. | 3.2–3.3; approved ownership, membership revocation, source archive and fail-closed recovery. I06, I08–I09, I11–I17. | Full batch with accurate checkpoints and one publication audit. Live Redis/Horizon probes for delivery loss, stale claims, pre/post-commit kills, audit rollback and independent sources. Cross-tenant jobs and old versions fail closed as appropriate. | Filament screens, cancellation, abandon workflow and identity changes. |
+| **3.5 Filament transaction workflow** | Explicit start and retry, status and progress, published transaction search and filters, safe lineage, issues, and existing evidence links. | 3.4 and approved role/field disclosure policy. I06, I08–I10, I14, I16. | Browser and Livewire role matrix and tenant tampering. Verify import filters include overlaps once, status is recoverable after reload, evidence stays restricted and no unpublished row leaks. | Dashboards, exports, reconciliation and exception resolution. |
+| **3.6 Financial correctness, integration and performance audit** | Close the invariant matrix, verify the bounded Phase 4 read interface and snapshot cutoffs, rehearse old-version rollback and recovery, measure capacity on synthetic data. | 3.1–3.5; full isolated PostgreSQL/Redis/Horizon and browser environment. I01–I17. | Maintain the full baseline regression suite. Verify 99,999-row, high-byte, rejection-heavy, overlap and hot-key workloads, live worker faults and multi-worker contention. Record resource measurements, database plans and gaps. Approval required for any changed workload envelope or correctness trade-off. | Matching algorithms, production capacity claims, customer-data resets and reopening unrelated Phase 2 work. |
+
+## Dependencies, approvals and risks
+
+| Decision or dependency | Resolve before | Risk if unresolved |
+| --- | --- | --- |
+| Launch ISO set, historical windows, amount range and exact conversion compatibility | 3.1 | Unknown historical scales or legitimate values rejected unexpectedly. |
+| Primary financial meaning, temporal semantics, optional money, identity and zero behavior | 3.2 | Inconsistent cross-export comparisons and unjustified canonical conflicts. |
+| Source-wide uniqueness assurance, stable-mode operator attestation and legacy Prepared admission | 3.2–3.3 | False merges, incomplete onboarding for previously Prepared files and unsupported source identity transitions. |
+| Holds for conflicts and trusted-key rejections, Phase 4 row-only eligibility, correction and reversal ownership | 3.3 and Phase 4 | Automatic comparison could consume disputed or repeated-looking records, or important row-only workflows could lack candidates. |
+| Explicit initiation, original evidence authorization, already-approved work after revocation or archive, failure/abandon policy | 3.4 | A failed source head can defer all later imports on that source until safe recovery. Worker authority must remain narrow. |
+| Safe field disclosure and role-specific issue access | 3.5 | Normalized screens could leak raw evidence or leave operators without needed diagnostics. |
+| Large batches, historical version inventory, restore and retention policy | 3.6 and production gate | Optional-value queries, index/WAL growth, replay and failed-source recovery may exceed development expectations. A deployment must retain every referenced implementation and catalog edition. |
+
+The Phase 2 deferrals remain open. They cover production HTTP upload sizing, deep-page preview performance, S3-compatible verification, cleanup and operational visibility, XML resource-access instrumentation, and evidence retention and backup restoration. Complete the remaining XML verification **before production exposure to untrusted customer uploads**. The development acceptance supplied in the brief leaves that deployment gate in effect.
+
+## Acceptance and verification plan
+
+Phase 3.0 design acceptance requires an evidence-based baseline review, a coherent proposed design and concrete risks/decision gates, tenant-qualified persistence and sequencing, and a dependency-ordered plan with verification for each invariant. Design verification consists of reviewing the documents against the implemented reader, authorization, evidence migrations and Horizon patterns, checking examples and counts, checking links, and comparing the documentation-only Git scope and preserved developer diff.
+
+Implementation acceptance requires each approved checkpoint above, all applicable [financial invariants](TRANSACTIONS.md#10-financial-invariant-catalog) and the [verification matrix](TRANSACTIONS.md#12-verification-and-development-benchmarks), with automatic and live recovery on PostgreSQL and real Redis/Horizon, the full inherited regression suite and customer workflow checks. No Phase 3 runtime verification has been performed during design. The 155 tests and 1,274 assertions are the inherited result.
+
+## Documentation and handoff
+
+- [Transactions architecture](TRANSACTIONS.md) and this status record carry the proposed design, verification matrix and approval dependencies.
+- [Architecture](ARCHITECTURE.md), [Domain](DOMAIN.md), [Roadmap](ROADMAP.md) and [Decisions](DECISIONS.md) record the Phase 3 boundary and visibly distinguish proposals from approved Phase 2 behavior.
+- Phase 3.1 requires explicit architectural approval and an implementation brief.
