@@ -236,3 +236,24 @@ Browser upload transport uses its own non-serving local disk, signed temporary f
 Read and write actions establish tenant context individually, including on Livewire updates. Source previews and samples are authorization-gated server reads. Header and cell content is escaped, and the preview result is generated on demand with a bounded page or sample. Owners and Admins can manage templates. Analysts can upload, configure and validate by position, then confirm. Viewers can inspect import and template metadata and safe diagnostics.
 
 See the [manual synthetic fixtures](../tests/Fixtures/Ingestion/manual/README.md) and [Phase 2 status](PHASE-2-STATUS.md) for reproduction and verification.
+
+## Phase 3.5.1 parser profiles and customer correction
+
+New parsing requests pin parser profile v2. A queued or retried v1 request still uses the original row inclusion policy. The parser version, original bytes and SHA-256, published cells and positions, validation history, and Prepared and normalization pins remain authoritative for historical evidence. V2 changes data-row inclusion. The positional structure signature treats v1 and v2 as the same layout version and still compares format, delimiter or worksheet, date system, header cells and effective width. A saved mapping is reusable on the same source when that structure matches.
+
+After the selected header, v2 inspects every supported cell in the physical record before deciding whether to publish a row.
+
+| Format | Skipped | Preserved |
+| --- | --- | --- |
+| CSV | A blank logical record or a delimiter-only record made entirely of unquoted empty fields. | Quoted empty strings, whitespace, zero and negative zero, leading zeros and other text. |
+| XLSX | An empty row element or a row whose cells have no value, formula or inline text. Formatting and style metadata alone do not supply content. | Explicit empty value elements and strings, whitespace text, zero and negative zero, formulas without a cached value, spreadsheet errors and booleans. |
+
+The row filter leaves normal structural and type checks in place. Partially populated rows and rows with content outside all mapped columns remain available to validation. Each record is decoded, checked against the existing physical position, record, worksheet and resource limits, then classified. Positions and CSV line spans retain their original coordinates. Worksheet coordinate gaps without row elements do not create synthetic rows. V2 records the physical data records scanned after the header, detected financial row count, ignored empty row count and the first ten ignored positions. Historical imports display only the provenance they recorded. Validation and normalization use the published financial row count.
+
+The Import progress panel links to the exact current invalid validation and shows its total blocking errors, exact affected rows and a sample of up to five retained rows. Source preview annotates only retained blocking diagnostics from that validation for the visible raw-evidence page. The diagnostics page can filter to the selected source position. Correction guidance addresses mapping settings and values that must be supplied in a corrected file.
+
+A member with import permission can open **Upload corrected file** from an eligible failed or invalid unprepared import. The existing active source is held in the server-bound page and the existing upload action registers corrected bytes. Identical bytes open the canonical existing import for that organization and source. Both original objects and mapping history are preserved. The new import can select a compatible saved mapping after parsing.
+
+### Existing v1 publications
+
+Publishing a second parsing revision on an existing batch requires an architectural decision. The database freezes the first published revision and its parser provenance, keys historic validations directly to that publication, and excludes published batches from Parsing. Existing retry can return a published import to mapping or resume a validation. For manual acceptance with unchanged bytes, upload to a fresh disposable source in the QA organization. This exercises the new policy in a separate upload scope while preserving the original development batch and its failed validation. See [Phase 3.5.1 verification](PHASE-3.5.1-STATUS.md).

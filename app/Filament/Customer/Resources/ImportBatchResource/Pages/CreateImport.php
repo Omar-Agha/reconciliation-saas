@@ -20,6 +20,7 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
@@ -35,13 +36,20 @@ final class CreateImport extends CreateRecord
     #[Locked]
     public ?int $sourceId = null;
 
+    #[Locked]
+    public ?int $correctionId = null;
+
     protected bool $reused = false;
 
-    public function mount(?string $source = null): void
+    public function mount(?string $source = null, ?string $correction = null): void
     {
         if ($source !== null) {
             abort_unless(ctype_digit($source) && (int) $source > 0, 404);
             $this->sourceId = (int) $source;
+        }
+        if ($correction !== null) {
+            abort_unless($this->sourceId !== null && ctype_digit($correction) && (int) $correction > 0, 404);
+            $this->correctionId = (int) $correction;
         }
         parent::mount();
     }
@@ -52,11 +60,24 @@ final class CreateImport extends CreateRecord
         if ($this->sourceId !== null) {
             $this->fixedSource();
         }
+        if ($this->correctionId !== null) {
+            $batch = ImportBatchResource::getEloquentQuery()->where('data_source_id', $this->sourceId)
+                ->with('currentValidation')->findOrFail($this->correctionId);
+            abort_unless($batch->acceptsCorrectedUpload(), 403);
+        }
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        return $this->correctionId === null ? parent::getTitle() : __('ingestion.corrected_upload');
     }
 
     public function form(Schema $schema): Schema
     {
         return $schema->components([
+            ...($this->correctionId === null ? [] : [
+                Placeholder::make('correction_guidance')->hiddenLabel()->content(__('ingestion.corrected_upload_help')),
+            ]),
             $this->sourceId === null
                 ? IngestionDisplay::sourceSelect()->required()
                 : Placeholder::make('selected_source')->label(__('Selected data source'))->content(fn (): string => $this->fixedSource()->name),

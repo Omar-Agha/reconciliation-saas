@@ -6,6 +6,7 @@ namespace App\Modules\Ingestion\Mapping;
 
 use App\Modules\DataSources\Models\DataSource;
 use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Parsing\ParserProfile;
 use App\Modules\Ingestion\Validation\FinancialDates;
 use Illuminate\Validation\ValidationException;
 
@@ -71,7 +72,7 @@ final readonly class ColumnMapping
         }
 
         return hash('sha256', json_encode([
-            $batch->file_format->value, $batch->parser_version, $batch->parser_config['delimiter'] ?? null,
+            $batch->file_format->value, ParserProfile::layoutVersion($batch->parser_version), $batch->parser_config['delimiter'] ?? null,
             $metadata['worksheet']['name'] ?? null, $metadata['date_system'] ?? null,
             $header['position'] ?? null, $metadata['column_count'] ?? null, $cells,
         ], JSON_THROW_ON_ERROR));

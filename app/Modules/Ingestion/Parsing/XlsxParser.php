@@ -34,7 +34,7 @@ final class XlsxParser implements SourceParser
             $sheet = $sheets[0];
             $strings = $this->sharedStrings($archive, $this->part($parts, 'sharedStrings'), $limits);
             $styles = $this->styles($archive, $this->part($parts, 'styles'), $limits);
-            $table = new SourceTable($profile->header, $accept);
+            $table = new SourceTable($profile, $accept);
             foreach ($this->rows($archive, $sheet['path'], $strings, $styles, $limits) as $record) {
                 $table->add($record);
             }

@@ -457,3 +457,7 @@ Exact primary amounts are formatted from stored minor-unit strings and stored sc
 Individual issues project safe reason codes, row position, source, import, associated published canonical record when available and pinned version references. The existing Ingestion validation and original-evidence paths enforce their own permissions. The customer resource does not expose provisional financial values, runtime claim or delivery information, or candidate amounts for rejected rows.
 
 See the [Phase 3.5 verification record](PHASE-3.5-STATUS.md). Phase 3.6 retains the 680 ms page-write p95 against the 250 ms target, larger workload and hot-key history benchmarks, and shared queue capacity and contention verification. Formal remediation for an unrecoverable source head, authoritative historical currency coverage targeting 2000-01-01, SYP denomination exclusion and the outstanding Phase 2 production gates also remain open.
+
+### Phase 3.5.1 ingestion handoff
+
+The customer identity dialog uses examples of a repeated provider transaction ID and identical-looking source rows. Its permanent registration, role authority, and stable mapping attestation follow the existing contract. Normalization continues to consume exactly the published Prepared row count, so parser v2 can omit financially empty records while retaining original source positions and preserving historical Prepared input. See [parser profiles and customer correction](INGESTION.md#phase-351-parser-profiles-and-customer-correction).

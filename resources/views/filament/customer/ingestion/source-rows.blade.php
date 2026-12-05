@@ -1,4 +1,5 @@
 @php
+    use App\Filament\Customer\Resources\ImportBatchResource;
     $headers = array_column($batch->parser_metadata['header']['cells'] ?? [], 'value', 'column');
     $width = $batch->parser_metadata['column_count'] ?? 0;
 @endphp
@@ -20,9 +21,21 @@
             </thead>
             <tbody>
                 @foreach ($rows as $row)
-                    @php($positions = array_column($row->cells, null, 'column'))
+                    @php
+                        $positions = array_column($row->cells, null, 'column');
+                        $rowIssues = $blocking['preview'][$row->id]['issues'] ?? [];
+                        $affectedColumns = array_column($rowIssues, 'column');
+                    @endphp
                     <tr>
-                        <th scope="row" style="text-align:start;vertical-align:top">{{ $row->source_position }}</th>
+                        <th scope="row" style="text-align:start;vertical-align:top">
+                            {{ $row->source_position }}
+                            @if ($rowIssues)
+                                <div><x-filament::badge color="danger">{{ __('ingestion.blocking_count', ['count' => count($rowIssues)]) }}</x-filament::badge></div>
+                                <x-filament::link :href="ImportBatchResource::validationErrorsUrl($batch->id, $blocking['validation'], $row->source_position)">
+                                    {{ __('ingestion.view_errors') }}
+                                </x-filament::link>
+                            @endif
+                        </th>
                         @for ($column = 1; $column <= $width; $column++)
                             @php($cell = $positions[$column] ?? null)
                             <td style="vertical-align:top;max-width:16rem;overflow-wrap:anywhere">
@@ -37,6 +50,9 @@
                                 @else
                                     <span style="white-space:pre-wrap">{{ mb_strimwidth($cell['value'], 0, 200, '…') }}</span>
                                     <br><small>{{ __(\Illuminate\Support\Str::headline($cell['type'])) }}</small>
+                                @endif
+                                @if (in_array($column, $affectedColumns, true))
+                                    <div><x-filament::badge color="danger" size="sm">{{ __('ingestion.field_error') }}</x-filament::badge></div>
                                 @endif
                             </td>
                         @endfor

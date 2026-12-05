@@ -105,17 +105,26 @@ final class IngestionDisplay
         ];
     }
 
-    public static function diagnosticGuidance(ValidationDiagnostic $diagnostic): ?string
+    public static function diagnosticGuidance(ValidationDiagnostic $diagnostic, ?string $field = null): ?string
     {
         return match ($diagnostic) {
-            ValidationDiagnostic::InvalidAmount => __('Check the amount column, separators, and amount convention against the export.'),
-            ValidationDiagnostic::InvalidDate => __('Choose the format used in the file or correct the source date and upload the revised file.'),
-            ValidationDiagnostic::InvalidCurrency => __('Map the currency-code column or choose a fixed currency if every row uses the same one.'),
-            ValidationDiagnostic::InvalidDirection, ValidationDiagnostic::ConflictingDirection => __('Check the direction column, direction codes, and the sign convention.'),
-            ValidationDiagnostic::ConflictingSides => __('Check which columns contain debit and credit values and review the pairing rule.'),
-            ValidationDiagnostic::MissingPosition, ValidationDiagnostic::RequiredValue => __('Check the column selection and fill any missing required values in the source file.'),
-            ValidationDiagnostic::SpreadsheetError, ValidationDiagnostic::UnsupportedType => __('Choose a supported source column or correct the cell in the source file.'),
-            ValidationDiagnostic::WidthMismatch => __('Review this row for missing or extra columns.'),
+            ValidationDiagnostic::MissingPosition, ValidationDiagnostic::RequiredValue => match ($field) {
+                'transaction_date' => __('ingestion.guidance.missing_date'),
+                'amount', 'debit', 'credit' => __('ingestion.guidance.missing_amount'),
+                'currency' => __('ingestion.guidance.missing_currency'),
+                default => __('ingestion.guidance.missing_value'),
+            },
+            ValidationDiagnostic::InvalidAmount => __('ingestion.guidance.invalid_amount'),
+            ValidationDiagnostic::InvalidDate => __('ingestion.guidance.invalid_date'),
+            ValidationDiagnostic::InvalidCurrency => __('ingestion.guidance.invalid_currency'),
+            ValidationDiagnostic::InvalidDirection, ValidationDiagnostic::ConflictingDirection => __('ingestion.guidance.invalid_direction'),
+            ValidationDiagnostic::ConflictingSides => __('ingestion.guidance.conflicting_sides'),
+            ValidationDiagnostic::Formula => __('ingestion.guidance.formula'),
+            ValidationDiagnostic::SpreadsheetError => __('ingestion.guidance.spreadsheet_error'),
+            ValidationDiagnostic::UnsupportedType => __('ingestion.guidance.unsupported_type'),
+            ValidationDiagnostic::WidthMismatch => __('ingestion.guidance.width_mismatch'),
+            ValidationDiagnostic::DuplicateIdentifier => __('ingestion.guidance.duplicate_identifier'),
+            ValidationDiagnostic::EmptyDataset => __('ingestion.guidance.empty_dataset'),
             default => null,
         };
     }

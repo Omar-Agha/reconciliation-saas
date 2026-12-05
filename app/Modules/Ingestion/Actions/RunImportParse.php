@@ -108,11 +108,8 @@ final readonly class RunImportParse
     /** @return array{records:int, extraction_seconds:float, insertion_seconds:float, total_seconds:float, php_peak_bytes:int} */
     private function parse(ImportBatch $batch, string $token, ParseLimits $limits, int $started): array
     {
-        if ($batch->parser_version !== ParserProfile::VERSION) {
-            throw new ParseException(ParsingFailure::Unsupported);
-        }
         $limits->check($batch->file_size <= $limits->fileBytes);
-        $profile = ParserProfile::make($batch->file_format, $batch->parser_config ?? []);
+        $profile = ParserProfile::make($batch->file_format, $batch->parser_config ?? [], $batch->parser_version);
         $scope = ['organization_id' => $batch->organization_id, 'id' => $batch->id];
         $revision = $batch->processing_revision;
         $buffer = [];

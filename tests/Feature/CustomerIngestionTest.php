@@ -465,3 +465,72 @@ it('shows persisted processing feedback without transitioning delayed work', fun
     $this->get($path)->assertOk()->assertSee('Waiting for another attempt')->assertSee('Taking longer than expected');
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Parsing);
 });
+
+it('shows exact current blocking diagnostics and safely marks only retained source preview rows', function (): void {
+    config(['ingestion.validation.detail_rows' => 1]);
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, "date,amount,currency,id\n,,,retained-private-row\n2026-12-04,wrong,USD,unretained-private-row\n");
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: exampleMappingState());
+    runCustomerStage($batch, 'validate');
+    $validation = $batch->refresh()->current_validation_id;
+    $path = '/app/'.$source->organization_id.'/imports/'.$batch->id;
+    $errors = $path.'/validation/'.$validation;
+    $this->get($path)->assertOk()->assertSee('4 blocking errors')->assertSee('2 affected source rows')
+        ->assertSee('Sample of retained blocking diagnostics')->assertSee('Check the mapped date column.')
+        ->assertSee('Some diagnostic details were omitted.')->assertSee($errors.'?severity=error#row-diagnostics', false)
+        ->assertDontSee('retained-private-row');
+
+    $this->get($path.'?source=1')->assertOk()->assertSee('retained-private-row')->assertSee('unretained-private-row')
+        ->assertSee('3 blocking errors')->assertSee('Mapped field needs attention')
+        ->assertSee($errors.'?severity=error&amp;position=2#row-diagnostics', false)
+        ->assertDontSee('position=3#row-diagnostics', false);
+    $this->get($errors.'?severity=error&position=2')->assertOk()->assertSee('Showing diagnostics for source row 2.')
+        ->assertSee('Check the mapped date column.');
+    $viewer = User::factory()->create();
+    addTestMember($source->organization, $viewer, OrganizationRole::Viewer);
+    $this->actingAs($viewer)->get($path.'?source=1')->assertOk()->assertSee('4 blocking errors')
+        ->assertDontSee('retained-private-row')->assertDontSee('Mapped field needs attention')->assertDontSee('Upload corrected file');
+
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: exampleMappingState());
+    $this->get($path)->assertOk()->assertDontSee('Sample of retained blocking diagnostics');
+});
+
+it('uploads corrected bytes to the locked source and preserves duplicate identity and original evidence', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $bad = "date,amount,currency,id\n2026-12-04,wrong,USD,0001\n";
+    $batch = PublishedImport::create($owner, $source, $bad);
+    ingestionPanelActor($owner, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: exampleMappingState());
+    runCustomerStage($batch, 'validate');
+    $before = $batch->refresh()->getRawOriginal();
+    $path = '/app/'.$source->organization_id.'/imports/create/source/'.$source->id.'/correct/'.$batch->id;
+    $options = ['source' => (string) $source->id, 'correction' => (string) $batch->id];
+
+    $this->get($path)->assertOk()->assertSee('Upload corrected file')->assertSee('The original import and evidence remain');
+    expect(fn () => Livewire::test(CreateImport::class, $options)->set('correctionId', $batch->id + 1))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+    Livewire::test(CreateImport::class, $options)->set('data.file', [UploadedFile::fake()->createWithContent('same.csv', $bad)])
+        ->call('create')->assertRedirect('/app/'.$source->organization_id.'/imports/'.$batch->id);
+    expect(ImportBatch::count())->toBe(1);
+    Livewire::test(CreateImport::class, $options)
+        ->set('data.file', [UploadedFile::fake()->createWithContent('fixed.csv', str_replace('wrong', '3.50', $bad))])
+        ->call('create')->assertHasNoFormErrors();
+    $new = ImportBatch::query()->where('id', '<>', $batch->id)->sole();
+    expect($new->data_source_id)->toBe($source->id)->and($new->file_sha256)->not->toBe($batch->file_sha256)
+        ->and($batch->refresh()->getRawOriginal())->toBe($before)
+        ->and(Storage::disk('ingestion')->get($batch->object_key))->toBe($bad);
+
+    $foreign = DataSource::factory()->for(createTestOrganization(User::factory()->create()))->create();
+    $this->get('/app/'.$source->organization_id.'/imports/create/source/'.$foreign->id.'/correct/'.$batch->id)->assertNotFound();
+    $viewer = User::factory()->create();
+    addTestMember($source->organization, $viewer, OrganizationRole::Viewer);
+    $this->actingAs($viewer)->get($path)->assertForbidden();
+
+    ingestionPanelActor($owner, $source);
+    $stale = Livewire::test(CreateImport::class, $options);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('cancel');
+    $stale->call('create')->assertForbidden();
+    expect(ImportBatch::count())->toBe(2);
+});

@@ -6,6 +6,10 @@ Phase 2, including Phase 2.6.1, is architecturally accepted for development as s
 
 Phase 3.0 was approved at `99f031c`, Phase 3.1 at `d66b8ed` and Phase 3.2 at `406d51e`. Phase 3.3 inherits 261 passing PostgreSQL tests and 1,984 assertions. Local edits in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php` were captured for byte comparison.
 
+## Phase 3.5.1 ingestion and customer UX
+
+Authorized at `d31c6fd`. The [Phase 3.5.1 record](PHASE-3.5.1-STATUS.md) covers versioned empty-row handling, current blocking diagnostics, source-preview markers, corrected upload and identity guidance. A second parsing publication on an existing import requires architecture review. Phase 3.6 awaits separate approval.
+
 ## Phase 3.5 implementation and verification
 
 Phase 3.5 was authorized at `734a7acf` for the customer Filament workflow. The [Phase 3.5 record](PHASE-3.5-STATUS.md) tracks source identity registration, Prepared admission, status and retry, and publication-scoped transaction and evidence inspection. Phase 3.6 awaits separate architectural approval.

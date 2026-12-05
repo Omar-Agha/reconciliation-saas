@@ -37,11 +37,14 @@ final class SourceIdentityAction
             ->modalDescription(__('transactions.immutable'))->modalSubmitActionLabel(__('transactions.register'))
             ->schema([
                 Radio::make('mode')->label(__('transactions.identity_mode'))->options(TransactionDisplay::identities())
-                    ->descriptions(['row_only' => __('transactions.row_explanation'), 'stable_external' => __('transactions.stable_explanation')])
+                    ->descriptions([
+                        'row_only' => __('transactions.row_choice').' '.__('transactions.row_example'),
+                        'stable_external' => __('transactions.stable_choice').' '.__('transactions.stable_example'),
+                    ])
                     ->required()->in(array_keys(TransactionDisplay::identities()))->live(),
-                TextInput::make('namespace')->label(__('transactions.namespace'))->required($stable)->visible($stable)->maxLength(600),
-                TextInput::make('identifier_meaning')->label(__('transactions.identifier_meaning'))->required($stable)->visible($stable)->maxLength(600),
-                TextInput::make('lifetime')->label(__('transactions.lifetime'))->required($stable)->visible($stable)->maxLength(600),
+                TextInput::make('namespace')->label(__('transactions.namespace'))->helperText(__('transactions.namespace_example'))->required($stable)->visible($stable)->maxLength(600),
+                TextInput::make('identifier_meaning')->label(__('transactions.identifier_meaning'))->helperText(__('transactions.identifier_meaning_example'))->required($stable)->visible($stable)->maxLength(600),
+                TextInput::make('lifetime')->label(__('transactions.lifetime'))->helperText(__('transactions.lifetime_example'))->required($stable)->visible($stable)->maxLength(600),
                 Checkbox::make('confirm')->label(__('transactions.confirm_contract'))->accepted(),
             ])
             ->action(function (array $data, Action $action) use ($sourceId): void {

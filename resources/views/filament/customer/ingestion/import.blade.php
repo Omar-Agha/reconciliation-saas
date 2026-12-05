@@ -4,11 +4,10 @@
     use App\Filament\Customer\Resources\ImportBatchResource;
     use App\Modules\Ingestion\Enums\ImportBatchStatus as Status;
     $processing = Display::processing($batch);
-    $counts = $batch->currentValidation?->summary;
     $guidance = match ($batch->status) {
         Status::Uploaded => __('Choose the parser settings to publish the source rows.'),
         Status::Parsing, Status::Validating => __('You can leave this page and return later. It refreshes automatically while processing is pending.'),
-        Status::AwaitingMapping => $counts && $counts['blocking_errors'] ? __('Review the blocking diagnostics, correct the mapping or upload corrected source data, and validate again.') : __('Choose which source positions supply each financial field.'),
+        Status::AwaitingMapping => $blocking ? __('ingestion.correction_intro') : __('Choose which source positions supply each financial field.'),
         Status::Ready => __('Review the current successful validation before confirming preparation.'),
         Status::Prepared => __('The source evidence and confirmed validation are preserved for later transaction creation and reconciliation.'),
         Status::Failed => Display::failure($batch->failure_code),
@@ -30,6 +29,9 @@
                 @endif
             </div>
             <p style="margin-top:0.5rem">{{ $guidance }}</p>
+            @if ($blocking)
+                @include('filament.customer.ingestion.blocking-diagnostics')
+            @endif
             @if ($processing)
                 @if ($processing['delayed'])
                     <p style="margin-top:0.5rem"><strong>{{ __('Taking longer than expected') }}</strong> {{ __('The import is still pending. Refresh to check for an update, or contact support if it stays here.') }}</p>
@@ -57,10 +59,17 @@
                 <div><dt>{{ __('File size') }}</dt><dd>{{ \Illuminate\Support\Number::fileSize($batch->file_size, 1) }}</dd></div>
                 <div><dt>{{ __('Uploaded by') }}</dt><dd>{{ $batch->uploadedBy?->name }} · {{ $batch->uploaded_at->format('Y-m-d H:i T') }}</dd></div>
                 @if($batch->published_revision !== null)
-                    <div><dt>{{ __('Published rows') }}</dt><dd>{{ number_format($batch->parser_metadata['record_count'] ?? 0) }}</dd></div>
+                    <div><dt>{{ __(isset($batch->parser_metadata['data_records_scanned']) ? 'ingestion.financial_rows' : 'Published rows') }}</dt><dd>{{ number_format($batch->parser_metadata['record_count'] ?? 0) }}</dd></div>
+                    @if (isset($batch->parser_metadata['data_records_scanned']))
+                        <div><dt>{{ __('ingestion.scanned_rows') }}</dt><dd>{{ number_format($batch->parser_metadata['data_records_scanned']) }}</dd></div>
+                        <div><dt>{{ __('ingestion.skipped_rows') }}</dt><dd>{{ number_format($batch->parser_metadata['blank_records']) }}</dd></div>
+                    @endif
                     <div><dt>{{ __('Source columns') }}</dt><dd>{{ $batch->parser_metadata['column_count'] ?? 0 }}</dd></div>
                 @endif
             </dl>
+            @if (! empty($batch->parser_metadata['blank_position_sample']))
+                <p style="margin-top:0.5rem">{{ __('ingestion.skipped_sample', ['positions' => implode(', ', $batch->parser_metadata['blank_position_sample'])]) }}</p>
+            @endif
         </x-filament::section>
 
         @if ($batch->parser_config)

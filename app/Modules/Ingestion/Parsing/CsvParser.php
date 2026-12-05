@@ -12,7 +12,7 @@ final class CsvParser implements SourceParser
 {
     public function parse($snapshot, ParserProfile $profile, ParseLimits $limits, Closure $accept): array
     {
-        $table = new SourceTable($profile->header, $accept);
+        $table = new SourceTable($profile, $accept);
         $delimiter = $profile->delimiter ?? throw new ParseException(ParsingFailure::Malformed);
 
         foreach ($this->records($snapshot, $delimiter, $limits) as $record) {
@@ -71,6 +71,7 @@ final class CsvParser implements SourceParser
         $cells = [];
         $state = 'start';
         $bytes = 0;
+        $quotedEmpty = false;
         $position = $line = $firstLine = 1;
 
         foreach ($this->tokens($stream, $delimiter, $limits) as $token) {
@@ -81,10 +82,11 @@ final class CsvParser implements SourceParser
                 if ($bytes > 0) {
                     $this->cell($cells, $field, $limits);
                 }
-                yield new SourceRecord($position++, $cells, $firstLine, $line++);
+                yield new SourceRecord($position++, $cells, $firstLine, $line++, $quotedEmpty || ($state === 'closed' && $field === ''));
                 $firstLine = $line;
                 $cells = [];
                 $bytes = 0;
+                $quotedEmpty = false;
                 $field = '';
                 $state = 'start';
 
@@ -116,6 +118,7 @@ final class CsvParser implements SourceParser
                 }
             } elseif ($token === $delimiter && $state !== 'quoted') {
                 $this->cell($cells, $field, $limits);
+                $quotedEmpty = $quotedEmpty || ($state === 'closed' && $field === '');
                 $field = '';
                 $state = 'start';
 
@@ -139,7 +142,7 @@ final class CsvParser implements SourceParser
         if ($bytes > 0) {
             $limits->check($position <= $limits->records);
             $this->cell($cells, $field, $limits);
-            yield new SourceRecord($position, $cells, $firstLine, $line);
+            yield new SourceRecord($position, $cells, $firstLine, $line, $quotedEmpty || ($state === 'closed' && $field === ''));
         }
     }
 

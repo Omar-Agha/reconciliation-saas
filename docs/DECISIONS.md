@@ -283,6 +283,14 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Consequences.** Customer history can expose safe progress while the worker is active. Only approved roles can inspect individual published issues. Existing Ingestion routes retain evidence authorization. A failed earlier run can block later work on its source. Formal operational remediation and workload verification remain separate gates.
 
+## D030 · Versioned empty-row selection and single publication
+
+**Decision.** Pin parser profile v2 for new parsing requests and retain v1 for already-pinned work. Apply the empty-row policy after decoding the full source record and enforcing physical limits. Preserve explicit empties and whitespace as evidence. Store bounded scan provenance with the published metadata. Keep the existing layout signature family for identical positional structures across both profiles.
+
+**Rationale.** Worksheet style entries and delimiter-only records can represent empty source positions. Their presence does not establish a financial record. Raw evidence and exact accepted positions still determine historical replay and downstream cardinality.
+
+**Consequences.** The immutable publication, validation foreign keys and Prepared pins remain authoritative. A general reprocessing workflow for an already-published import requires an explicit design for revision ownership and historical access. Corrected bytes use normal canonical upload registration on the same source. Manual regression of previously registered identical bytes uses a disposable QA source. See [ING-002 verification and status](PHASE-3.5.1-STATUS.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

@@ -112,6 +112,12 @@ final class ImportBatchResource extends CustomerIngestionResource
         return $value;
     }
 
+    public static function validationErrorsUrl(int $batch, int $validation, ?int $position = null): string
+    {
+        return self::getUrl('validation', ['record' => $batch, 'validation' => $validation, 'severity' => 'error']
+            + ($position === null ? [] : ['position' => $position])).'#row-diagnostics';
+    }
+
     public static function originalUrl(ImportBatch $record): string
     {
         return route('import-batches.original', ['organization' => $record->organization_id, 'batch' => $record->id]);
@@ -123,6 +129,7 @@ final class ImportBatchResource extends CustomerIngestionResource
             'index' => Pages\ListImports::route('/'),
             'create' => Pages\CreateImport::route('/create'),
             'source-create' => Pages\CreateImport::route('/create/source/{source}'),
+            'corrected-upload' => Pages\CreateImport::route('/create/source/{source}/correct/{correction}'),
             'view' => Pages\ViewImport::route('/{record}'),
             'validation' => Pages\ViewValidation::route('/{record}/validation/{validation}'),
         ];

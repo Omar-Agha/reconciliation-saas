@@ -12,7 +12,24 @@ final readonly class SourceRecord
         public array $cells,
         public ?int $firstLine = null,
         public ?int $lastLine = null,
+        public bool $hasQuotedEmptyField = false,
     ) {}
+
+    public function isFinanciallyEmpty(): bool
+    {
+        if ($this->hasQuotedEmptyField) {
+            return false;
+        }
+
+        $absentValue = $this->firstLine === null ? null : '';
+        foreach ($this->cells as $cell) {
+            if ($cell['type'] !== 'empty' || $cell['value'] !== $absentValue) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     public function width(): int
     {

@@ -51,11 +51,14 @@ final class ViewValidation extends ViewRecord
                 $filters[$key] = $value;
             }
         }
+        $inputPosition = request()->query('position');
+        $position = is_string($inputPosition) && preg_match('/^[1-9][0-9]{0,6}$/D', $inputPosition)
+            && (int) $inputPosition <= 1048576 ? (int) $inputPosition : null;
         $diagnostics = $validation->summary === null ? null : app(CustomerAccess::class)->run(
-            fn (User $actor) => app(ImportValidationQuery::class)->diagnostics($actor, $batch->id, $validation->id, $filters),
+            fn (User $actor) => app(ImportValidationQuery::class)->diagnostics($actor, $batch->id, $validation->id, $filters, $position),
         );
-        $diagnostics?->appends($filters);
+        $diagnostics?->appends($filters + ($position === null ? [] : ['position' => $position]))->fragment('row-diagnostics');
 
-        return compact('batch', 'validation', 'diagnostics', 'fields', 'codes', 'severities', 'filters');
+        return compact('batch', 'validation', 'diagnostics', 'fields', 'codes', 'severities', 'filters', 'position');
     }
 }

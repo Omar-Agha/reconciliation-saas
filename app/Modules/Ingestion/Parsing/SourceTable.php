@@ -17,22 +17,25 @@ final class SourceTable
 
     private int $blank = 0;
 
+    /** @var list<int> */
+    private array $blankPositions = [];
+
     private int $preamble = 0;
 
     private int $ragged = 0;
 
     /** @param Closure(SourceRecord): void $accept */
-    public function __construct(private readonly int $headerPosition, private readonly Closure $accept) {}
+    public function __construct(private readonly ParserProfile $profile, private readonly Closure $accept) {}
 
     public function add(SourceRecord $record): void
     {
-        if ($record->position < $this->headerPosition) {
+        if ($record->position < $this->profile->header) {
             $this->preamble++;
 
             return;
         }
 
-        if ($record->position === $this->headerPosition && $record->cells !== []) {
+        if ($record->position === $this->profile->header && $record->cells !== []) {
             if (in_array('formula', array_column($record->cells, 'type'), true)) {
                 throw new ParseException(ParsingFailure::FormulaHeader);
             }
@@ -47,8 +50,11 @@ final class SourceTable
             throw new ParseException(ParsingFailure::Malformed);
         }
 
-        if ($record->cells === []) {
+        if ($record->cells === [] || ($this->profile->skipsFinanciallyEmptyRows() && $record->isFinanciallyEmpty())) {
             $this->blank++;
+            if ($this->profile->skipsFinanciallyEmptyRows() && count($this->blankPositions) < 10) {
+                $this->blankPositions[] = $record->position;
+            }
 
             return;
         }
@@ -66,6 +72,10 @@ final class SourceTable
             throw new ParseException(ParsingFailure::Malformed);
         }
 
+        $scan = $this->profile->skipsFinanciallyEmptyRows()
+            ? ['data_records_scanned' => $this->rows + $this->blank, 'blank_position_sample' => $this->blankPositions]
+            : [];
+
         return [
             'header' => ['position' => $this->header->position, 'cells' => $this->header->cells,
                 'first_line' => $this->header->firstLine, 'last_line' => $this->header->lastLine],
@@ -74,6 +84,6 @@ final class SourceTable
             'blank_records' => $this->blank,
             'preamble_records' => $this->preamble,
             'warnings' => array_filter(['width_mismatch' => $this->ragged, 'empty_data' => (int) ($this->rows === 0)]),
-        ];
+        ] + $scan;
     }
 }

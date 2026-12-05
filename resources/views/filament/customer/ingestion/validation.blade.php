@@ -33,7 +33,7 @@
         </x-filament::section>
 
         @if ($summary)
-            <x-filament::section :heading="__('Row diagnostics')">
+            <x-filament::section id="row-diagnostics" :heading="__('Row diagnostics')">
                 <p>{{ __(':total total issues across the validation. Details were retained for :rows rows.', [
                     'total' => number_format($summary['blocking_errors'] + $summary['warnings']), 'rows' => number_format($summary['retained_rows']),
                 ]) }}</p>
@@ -44,6 +44,9 @@
                     <p style="margin-top:0.5rem">{{ __('Correct the mapping or upload corrected source values, then run a new validation. All blocking errors must be resolved before confirmation.') }}</p>
                 @endif
                 <form method="get" style="margin:1rem 0;display:flex;flex-wrap:wrap;align-items:end;gap:0.85rem">
+                    @if ($position !== null)
+                        <input type="hidden" name="position" value="{{ $position }}">
+                    @endif
                     @foreach (['severity' => [__('Severity'), $severities], 'field' => [__('Field'), $fields], 'code' => [__('Error code'), array_combine(array_keys($codes), array_keys($codes))]] as $key => [$label, $options])
                         <label>{{ $label }}
                             <x-filament::input.wrapper>
@@ -58,6 +61,11 @@
                     @endforeach
                     <x-filament::button type="submit" color="gray">{{ __('Filter') }}</x-filament::button>
                 </form>
+                @if ($position !== null)
+                    <p>{{ __('ingestion.showing_position', ['position' => $position]) }}
+                        <x-filament::link :href="ImportBatchResource::validationErrorsUrl($batch->id, $validation->id)">{{ __('ingestion.all_blocking_errors') }}</x-filament::link>
+                    </p>
+                @endif
                 @forelse ($diagnostics as $row)
                     <div style="padding:0.65rem 0">
                         <strong>{{ __('Source row :position', ['position' => $row['source_position']]) }}</strong>
@@ -69,6 +77,9 @@
                                 <code>{{ $issue['code'] }}</code>
                                 <span>{{ $issue['message'] }}</span>
                             </p>
+                            @if ($guidance = Display::diagnosticGuidance(ValidationDiagnostic::from($issue['code']), $issue['field']))
+                                <p style="margin-top:0.25rem">{{ $guidance }}</p>
+                            @endif
                         @endforeach
                     </div>
                 @empty

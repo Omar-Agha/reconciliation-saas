@@ -70,6 +70,10 @@ final class ViewImport extends ViewRecord
             $this->mappingAction(),
             $this->savedMappingAction(),
             $this->confirmationAction(),
+            Action::make('uploadCorrectedFile')->label(__('ingestion.corrected_upload'))->icon(Heroicon::OutlinedArrowUpTray)
+                ->color('gray')->authorize(fn (): bool => ImportBatchResource::canCreate())
+                ->visible(fn (): bool => $batch->acceptsCorrectedUpload() && $batch->dataSource?->isActive() === true)
+                ->url(ImportBatchResource::getUrl('corrected-upload', ['source' => $batch->data_source_id, 'correction' => $batch->id])),
             ...($batch->status === ImportBatchStatus::Prepared ? [
                 NormalizationActions::start($batch->id),
                 NormalizationActions::retry(fn (): ?int => app(CustomerAccess::class)->run(
@@ -104,6 +108,10 @@ final class ViewImport extends ViewRecord
             fn (User $actor) => app(ImportValidationQuery::class)->history($actor, $batch->id),
         );
 
+        $blocking = $batch->currentBlockingValidation() === null ? null : app(CustomerAccess::class)->run(
+            fn (User $actor): ?array => app(ImportValidationQuery::class)->blocking($actor, $batch->id, $rows?->getCollection()->pluck('id')->all() ?? []),
+        );
+
         $path = ImportBatchResource::getUrl('view', ['record' => $batch]);
         $rows?->withPath($path)->appends(['source' => 1])->fragment('source-preview');
         $history?->withPath($path)->fragment('validation-history');
@@ -111,7 +119,7 @@ final class ViewImport extends ViewRecord
         $admission = $batch->status === ImportBatchStatus::Prepared ? NormalizationActions::admission($batch->id) : null;
         $run = $admission?->executionId === null ? null : NormalizationActions::run($admission->executionId);
 
-        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run');
+        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run', 'blocking');
     }
 
     private function parseAction(): Action

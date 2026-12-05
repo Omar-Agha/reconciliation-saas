@@ -11,6 +11,7 @@ use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ImportFileFormat;
 use App\Modules\Ingestion\Enums\ParsingFailure;
 use App\Modules\Ingestion\Enums\ValidationFailure;
+use App\Modules\Ingestion\Enums\ValidationStatus;
 use App\Modules\Tenancy\Models\Organization;
 use Carbon\CarbonImmutable;
 use Database\Factories\ImportBatchFactory;
@@ -59,6 +60,25 @@ final class ImportBatch extends Model
     protected static function newFactory(): ImportBatchFactory
     {
         return ImportBatchFactory::new();
+    }
+
+    public function currentBlockingValidation(): ?ImportValidation
+    {
+        if ($this->status !== ImportBatchStatus::AwaitingMapping) {
+            return null;
+        }
+        $validation = $this->currentValidation;
+        if ($validation?->status !== ValidationStatus::Invalid || $validation->revision !== $this->processing_revision
+            || $validation->parsing_revision !== $this->published_revision || ($validation->summary['blocking_errors'] ?? 0) === 0) {
+            return null;
+        }
+
+        return $validation;
+    }
+
+    public function acceptsCorrectedUpload(): bool
+    {
+        return $this->status === ImportBatchStatus::Failed || $this->currentBlockingValidation() !== null;
     }
 
     protected function casts(): array

@@ -60,7 +60,7 @@
                                 <span>{{ trans_choice('Source row :rows|Source rows :rows', $occurrences->count(), ['rows' => $occurrences->pluck('position')->implode(', ')]) }}</span>
                             </div>
                             <p>{{ $diagnostic->message() }}</p>
-                            @if ($guidance = Display::diagnosticGuidance($diagnostic))
+                            @if ($guidance = Display::diagnosticGuidance($diagnostic, $issue['field']))
                                 <p>{{ $guidance }}</p>
                             @endif
                         </div>
