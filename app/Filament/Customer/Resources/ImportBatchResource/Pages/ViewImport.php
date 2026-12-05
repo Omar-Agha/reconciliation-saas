@@ -8,6 +8,7 @@ use App\Filament\Customer\CustomerAccess;
 use App\Filament\Customer\Ingestion\IngestionDisplay;
 use App\Filament\Customer\Ingestion\MappingInputs;
 use App\Filament\Customer\Resources\ImportBatchResource;
+use App\Filament\Customer\Transactions\NormalizationActions;
 use App\Models\User;
 use App\Modules\Ingestion\Actions\ConfirmImport;
 use App\Modules\Ingestion\Actions\InspectImportStructure;
@@ -25,6 +26,7 @@ use App\Modules\Ingestion\Queries\ImportValidationQuery;
 use App\Modules\Ingestion\Queries\MappingTemplateQuery;
 use App\Modules\Ingestion\Storage\EvidenceException;
 use App\Modules\Tenancy\Enums\OrganizationPermission;
+use App\Modules\Transactions\Queries\NormalizationStatusQuery;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -68,6 +70,12 @@ final class ViewImport extends ViewRecord
             $this->mappingAction(),
             $this->savedMappingAction(),
             $this->confirmationAction(),
+            ...($batch->status === ImportBatchStatus::Prepared ? [
+                NormalizationActions::start($batch->id),
+                NormalizationActions::retry(fn (): ?int => app(CustomerAccess::class)->run(
+                    fn (User $actor): ?int => app(NormalizationStatusQuery::class)->idForImport($actor, $batch->data_source_id, $batch->id),
+                )),
+            ] : []),
             Action::make('retry')->label(__('Retry'))->authorize(fn (): bool => ImportBatchResource::can('retry', $batch))
                 ->visible(fn (): bool => $batch->status->canRetry() && $batch->dataSource?->isActive() === true)->requiresConfirmation()
                 ->action(fn (Action $action) => $this->lifecycle($action, true)),
@@ -100,7 +108,10 @@ final class ViewImport extends ViewRecord
         $rows?->withPath($path)->appends(['source' => 1])->fragment('source-preview');
         $history?->withPath($path)->fragment('validation-history');
 
-        return compact('batch', 'raw', 'rows', 'history');
+        $admission = $batch->status === ImportBatchStatus::Prepared ? NormalizationActions::admission($batch->id) : null;
+        $run = $admission?->executionId === null ? null : NormalizationActions::run($admission->executionId);
+
+        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run');
     }
 
     private function parseAction(): Action

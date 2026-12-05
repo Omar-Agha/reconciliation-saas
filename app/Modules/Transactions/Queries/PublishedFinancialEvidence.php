@@ -21,6 +21,7 @@ final readonly class PublishedFinancialEvidence
         public bool $instantAmbiguous,
         public array $components,
         public array $ineligibility,
+        public bool $offsetAmbiguous = false,
     ) {}
 
     public function isEligible(): bool

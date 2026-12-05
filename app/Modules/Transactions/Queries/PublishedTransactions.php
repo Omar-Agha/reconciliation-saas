@@ -18,7 +18,7 @@ final class PublishedTransactions
 {
     public function find(int $organizationId, int $transactionId): ?FinancialTransaction
     {
-        return $this->transactions($organizationId)->whereKey($transactionId)->first();
+        return $this->transactionQuery($organizationId)->whereKey($transactionId)->first();
     }
 
     /**
@@ -28,7 +28,7 @@ final class PublishedTransactions
     public function page(int $organizationId, ?int $sourceId = null, ?array $after = null, int $limit = 64): Collection
     {
         $this->validatePageLimit($limit);
-        $query = $this->transactions($organizationId);
+        $query = $this->transactionQuery($organizationId);
         if ($sourceId !== null) {
             $query->where('financial_transactions.data_source_id', $sourceId);
         }
@@ -45,7 +45,8 @@ final class PublishedTransactions
     {
         $this->validatePageLimit($limit);
 
-        return $this->observations($organizationId, $afterId, $limit)
+        return $this->observationQuery($organizationId)->where('transaction_observations.id', '>', $afterId)
+            ->orderBy('transaction_observations.id')->limit($limit)
             ->where('transaction_observations.financial_transaction_id', $transactionId)->get();
     }
 
@@ -54,12 +55,13 @@ final class PublishedTransactions
     {
         $this->validatePageLimit($limit);
 
-        return $this->observations($organizationId, $afterId, $limit)
+        return $this->observationQuery($organizationId)->where('transaction_observations.id', '>', $afterId)
+            ->orderBy('transaction_observations.id')->limit($limit)
             ->where('transaction_observations.normalization_execution_id', $executionId)->get();
     }
 
     /** @return Builder<FinancialTransaction> */
-    private function transactions(int $organizationId): Builder
+    public function transactionQuery(int $organizationId): Builder
     {
         return FinancialTransaction::query()
             ->select('financial_transactions.*', 'creation.catalog_version as creation_catalog_version')
@@ -72,7 +74,7 @@ final class PublishedTransactions
     }
 
     /** @return Builder<TransactionObservation> */
-    private function observations(int $organizationId, int $afterId, int $limit): Builder
+    public function observationQuery(int $organizationId): Builder
     {
         return TransactionObservation::query()
             ->select('transaction_observations.*')
@@ -85,9 +87,9 @@ final class PublishedTransactions
             ->whereIn('observation_execution.status', NormalizationStatus::PUBLISHED)
             ->where(fn (Builder $query) => $query
                 ->whereNull('transaction_observations.financial_transaction_id')
-                ->orWhereIn('transaction_observations.financial_transaction_id', $this->transactions($organizationId)->select('financial_transactions.id')))
-            ->where('transaction_observations.id', '>', $afterId)
-            ->orderBy('transaction_observations.id')->limit($limit);
+                ->orWhereExists($this->transactionQuery($organizationId)->select('financial_transactions.id')
+                    ->whereColumn('financial_transactions.id', 'transaction_observations.financial_transaction_id')
+                    ->whereColumn('financial_transactions.data_source_id', 'transaction_observations.data_source_id')->toBase()));
     }
 
     private function validatePageLimit(int $limit): void

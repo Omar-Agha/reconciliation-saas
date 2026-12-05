@@ -11,8 +11,10 @@ use App\Filament\Customer\Pages\OrganizationSettings;
 use App\Filament\Customer\Pages\RedirectToOnboarding;
 use App\Filament\Customer\Pages\Team;
 use App\Filament\Customer\Resources\DataSourceResource;
+use App\Filament\Customer\Resources\FinancialTransactionResource;
 use App\Filament\Customer\Resources\ImportBatchResource;
 use App\Filament\Customer\Resources\MappingTemplateResource;
+use App\Filament\Customer\Resources\NormalizationRunResource;
 use App\Modules\Tenancy\Models\Organization;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -47,8 +49,8 @@ class CustomerPanelProvider extends PanelProvider
                 Team::class,
                 Invitations::class,
             ])
-            ->resources([DataSourceResource::class, ImportBatchResource::class, MappingTemplateResource::class])
-            ->navigationGroups([__('Data Management'), __('Organization')])
+            ->resources([DataSourceResource::class, ImportBatchResource::class, MappingTemplateResource::class, FinancialTransactionResource::class, NormalizationRunResource::class])
+            ->navigationGroups([__('Data Management'), __('transactions.navigation'), __('Organization')])
             ->middleware(['web', DispatchServingFilamentEvent::class])
             ->authMiddleware(['auth', 'verified', AuthorizePanelAccess::class], isPersistent: true);
     }

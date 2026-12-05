@@ -8,11 +8,7 @@ use App\Models\User;
 use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\RecordAuditEvent;
 use App\Modules\DataSources\Models\DataSource;
-use App\Modules\Ingestion\Enums\ImportBatchStatus;
-use App\Modules\Ingestion\Enums\ValidationStatus;
 use App\Modules\Ingestion\Models\ImportBatch;
-use App\Modules\Ingestion\Validation\FinancialEvaluators;
-use App\Modules\Ingestion\Validation\ImportValidationException;
 use App\Modules\Tenancy\Enums\OrganizationPermission;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use App\Modules\Tenancy\Models\Organization;
@@ -23,11 +19,11 @@ use App\Modules\Transactions\Enums\TransactionIdentityMode;
 use App\Modules\Transactions\Models\NormalizationExecution;
 use App\Modules\Transactions\Models\TransactionSourceContract;
 use App\Modules\Transactions\Money\CurrencyCatalog;
+use App\Modules\Transactions\Normalization\ConfirmedNormalizationInput;
 use App\Modules\Transactions\Normalization\DispatchNormalization;
 use App\Modules\Transactions\Normalization\NormalizationException;
 use App\Modules\Transactions\Normalization\NormalizationStorageException;
 use App\Modules\Transactions\Normalization\NormalizerVersions;
-use App\Modules\Transactions\Normalization\PreparedPin;
 use App\Modules\Transactions\Queries\NormalizationProgress;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +34,7 @@ final readonly class StartNormalization
     public function __construct(
         private OrganizationAccess $access,
         private AttestNormalizationMapping $attest,
-        private FinancialEvaluators $evaluators,
+        private ConfirmedNormalizationInput $input,
         private NormalizerVersions $normalizers,
         private CurrencyCatalog $catalog,
         private RecordAuditEvent $audit,
@@ -93,7 +89,7 @@ final readonly class StartNormalization
 
                     $batch = ImportBatch::query()->where('organization_id', $organization->id)
                         ->where('data_source_id', $sourceId)->findOrFail($batchId);
-                    [$pin, $expectedCount] = $this->prepared($batch, $validationId);
+                    [$pin, $expectedCount] = $this->input->forBatch($batch, $validationId);
                     $version = $this->normalizers->currentVersion;
                     $edition = $this->catalog->currentEdition;
                     if (($normalizerVersion !== null && $version !== $normalizerVersion)
@@ -139,37 +135,5 @@ final readonly class StartNormalization
         } catch (PDOException $failure) {
             throw NormalizationStorageException::fromDatabase($failure);
         }
-    }
-
-    /** @return array{PreparedPin, int} */
-    private function prepared(ImportBatch $batch, int $validationId): array
-    {
-        $revision = $batch->published_revision;
-        $count = $batch->parser_metadata['record_count'] ?? null;
-        if ($batch->status !== ImportBatchStatus::Prepared || $revision === null || $batch->parser_version === null
-            || $batch->current_validation_id !== $validationId || $batch->evidence_verified_at === null
-            || $batch->confirmed_at === null || $batch->confirmed_by_user_id === null
-            || ! is_int($count) || $count < 1 || $count > 99999) {
-            throw new NormalizationException;
-        }
-
-        $validation = $batch->validations()->where('data_source_id', $batch->data_source_id)->find($validationId);
-        if ($validation === null || $validation->status !== ValidationStatus::Passed
-            || $validation->parsing_revision !== $revision || $validation->revision !== $batch->processing_revision
-            || ($validation->summary['valid'] ?? null) !== $count || ($validation->summary['inspected'] ?? null) !== $count
-            || ($validation->summary['invalid'] ?? null) !== 0 || ($validation->summary['blocking_errors'] ?? null) !== 0) {
-            throw new NormalizationException;
-        }
-
-        try {
-            $mapping = $this->evaluators->pinnedMapping($validation);
-            $this->evaluators->resolve($validation->validator_version, $mapping['bindings'], $validation->effective_settings);
-        } catch (ImportValidationException) {
-            throw new NormalizationException;
-        }
-
-        return [new PreparedPin(
-            $batch->organization_id, $batch->data_source_id, $batch->id, $validation->id, $revision, $validation->validator_version,
-        ), $count];
     }
 }

@@ -46,6 +46,10 @@
             @endif
         </x-filament::section>
 
+        @if ($admission)
+            @include('filament.customer.transactions.normalization-status', ['fromImport' => true])
+        @endif
+
         <x-filament::section :heading="__('File and source')">
             <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:1rem">
                 <div><dt>{{ __('Data source') }}</dt><dd><x-filament::link :href="DataSourceResource::getUrl('view', ['record' => $batch->data_source_id])">{{ $batch->dataSource?->name }}</x-filament::link></dd></div>

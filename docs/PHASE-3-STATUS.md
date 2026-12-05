@@ -6,9 +6,13 @@ Phase 2, including Phase 2.6.1, is architecturally accepted for development as s
 
 Phase 3.0 was approved at `99f031c`, Phase 3.1 at `d66b8ed` and Phase 3.2 at `406d51e`. Phase 3.3 inherits 261 passing PostgreSQL tests and 1,984 assertions. Local edits in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php` were captured for byte comparison.
 
+## Phase 3.5 implementation and verification
+
+Phase 3.5 was authorized at `734a7acf` for the customer Filament workflow. The [Phase 3.5 record](PHASE-3.5-STATUS.md) tracks source identity registration, Prepared admission, status and retry, and publication-scoped transaction and evidence inspection. Phase 3.6 awaits separate architectural approval.
+
 ## Phase 3.4 implementation and verification
 
-Phase 3.3 was architecturally approved at `bc07eb5`. Phase 3.4 supplies the explicit Prepared admission and retry actions, safe member progress, worker-only Prepared replay, bounded page commits and audited publication. PostgreSQL owns source order, claims, retry budgets and dispatch reservations. Redis and Horizon deliver revision-qualified jobs. The [Phase 3.4 record](PHASE-3.4-STATUS.md) tracks independent verification, measurements and remaining gates. Phase 3.5 requires separate architectural approval.
+Phase 3.3 was architecturally approved at `bc07eb5`. Phase 3.4 supplies the explicit Prepared admission and retry actions, safe member progress, worker-only Prepared replay, bounded page commits and audited publication. PostgreSQL owns source order, claims, retry budgets and dispatch reservations. Redis and Horizon deliver revision-qualified jobs. The [Phase 3.4 record](PHASE-3.4-STATUS.md) tracks independent verification, measurements and remaining gates. Phase 3.5 authorization is recorded above.
 
 ## Phase 3.3 implementation and verification
 

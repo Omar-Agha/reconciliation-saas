@@ -31,7 +31,7 @@ final readonly class RegisterTransactionSourceContract
         try {
             return $this->access->mutate($actor, OrganizationPermission::ManageDataSources,
                 function (Organization $organization, OrganizationMembership $membership) use ($actor, $sourceId, $mode, $basis): TransactionSourceContract {
-                    if (! in_array($membership->role, [OrganizationRole::Owner, OrganizationRole::Admin], true)) {
+                    if (! $actor->fresh()?->hasVerifiedEmail() || ! in_array($membership->role, [OrganizationRole::Owner, OrganizationRole::Admin], true)) {
                         throw new AuthorizationException;
                     }
                     $source = DataSource::query()->where('organization_id', $organization->id)->lockForUpdate()->findOrFail($sourceId);

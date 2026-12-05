@@ -275,15 +275,23 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Trade-off** — A failed source head retains its sequence and suppresses later work. Retrying the same execution is possible once infrastructure or historical code is restored. Permanently inconsistent evidence requires operational escalation and separate product authorization for any remediation beyond a retry. The scheduler uses the default Horizon queue and durable PostgreSQL reservations, with no scheduler mutex required for correctness.
 
+## D029 · Customer read projections and explicit normalization admission
+
+**Decision.** Integrate immutable source registration and explicit normalization with the existing Filament Data Source and Prepared Import pages. Reuse the admission, attestation and retry actions. Build member-authorized catalog, status and evidence projections inside Transactions. Derive customer status from committed counts and durable execution state, and disclose final outcome counts after publication.
+
+**Rationale.** Prepared evidence, financial facts and normalization execution have separate ownership and visibility boundaries. Narrow projections keep trusted identifiers, free-text descriptions, claim details and unpublished outcomes out of unauthorized responses. Bounded cursor pages and scoped existence predicates preserve distinct canonical rows across overlapping imports. Exact decimal display uses persisted units and scale.
+
+**Consequences.** Customer history can expose safe progress while the worker is active. Only approved roles can inspect individual published issues. Existing Ingestion routes retain evidence authorization. A failed earlier run can block later work on its source. Formal operational remediation and workload verification remain separate gates.
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
 | --- | --- | --- |
 | Phase 9 | Which PostgreSQL deployment roles own migrations, application traffic, and operational work? Do deployment needs justify row-level security? | Local Compose uses an isolated development owner. Production needs explicit database grants and retention controls. |
 | Phase 2 | Which source, replay, correction, raw evidence access, retention and input policies should be approved? | Resolve at the checkpoints in [Phase 2 status](PHASE-2-STATUS.md#outstanding-product-decisions). |
-| Phase 3.4 | Confirm operational policy for a failed source head. | Determines recovery and whether a blocked source needs a later explicitly authorized release path. |
+| Phase 3.6 and operational readiness | Define formal remediation for an unrecoverable source head. | Determines recovery and whether a blocked source needs a later explicitly authorized release path. |
 | Commercial release | Establish authoritative historical currency coverage targeting 2000-01-01 where available. | Earlier dated evidence remains unsupported in edition 1. |
-| Phase 3 | Confirm customer field disclosure and correction authority. | Determines permitted workflow and evidence access. See [Phase 3 approval gates](TRANSACTIONS.md#13-approval-decisions-and-retained-deferrals). |
+| Phase 5 | Confirm financial correction authority. | Phase 3.5 approves customer read disclosure. Correction and adjudication authority remain open. See [Phase 3 approval gates](TRANSACTIONS.md#13-approval-decisions-and-retained-deferrals). |
 | Phase 4 | What run scope, reference normalization, input evidence, and overlap policy are needed to reproduce results? Can a run resume after committing individual decisions, or must the entire run commit as a unit? | Determines candidate boundaries, recovery and concurrency semantics, storage cost, and reproducibility. |
 | Phase 5 | Who can confirm or reverse a manual match, and which actions require a second approver? | Determines permissions, state changes, and audit detail. |
 | Phases 6–9 | Which fields can operational staff view, and is time-bound support access to tenant data ever required? | Affects privacy boundaries, audit obligations, and incident handling. |

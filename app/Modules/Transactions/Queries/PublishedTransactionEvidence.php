@@ -5,13 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Transactions\Queries;
 
 use App\Modules\Transactions\Enums\EligibilityReason;
-use App\Modules\Transactions\Enums\NormalizationStatus;
-use App\Modules\Transactions\Models\FinancialTransaction;
 use App\Modules\Transactions\Money\CurrencyCatalog;
 use App\Modules\Transactions\Money\Money;
 use App\Modules\Transactions\Normalization\NormalizationStorageException;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use PDOException;
 
@@ -22,6 +18,7 @@ final readonly class PublishedTransactionEvidence
         private PublishedTransactions $transactions,
         private AcceptedObservationHistory $history,
         private CurrencyCatalog $catalog,
+        private PublishedEligibility $eligibility,
     ) {}
 
     public function find(int $organizationId, int $transactionId, bool $includeDescription = false): ?PublishedFinancialEvidence
@@ -42,9 +39,13 @@ final readonly class PublishedTransactionEvidence
 
         $history = $this->history->published($transaction);
         $projection = DB::query();
-        foreach (['reference', 'settlement_reference', 'occurred_at'] as $column) {
+        foreach (['reference', 'settlement_reference', 'occurred_at', 'utc_offset_seconds'] as $column) {
             $distinct = (clone $history)->reorder()->whereNotNull('o.'.$column)->select('o.'.$column)->distinct()->orderBy('o.'.$column)->limit(2);
             $projection->selectRaw('to_json(ARRAY('.$distinct->toSql().')) AS '.$column.'_values', $distinct->getBindings());
+        }
+
+        foreach (['reference', 'settlement_reference'] as $field) {
+            $projection->selectSub((clone $history)->whereNotNull('o.'.$field)->select('o.id')->limit(1), $field.'_observation_id');
         }
 
         if ($includeDescription) {
@@ -63,10 +64,12 @@ final readonly class PublishedTransactionEvidence
                 ->selectRaw("jsonb_build_object('id', o.id, 'value', $column::text)")->limit(1), $field);
         }
 
-        $conflicts = $this->publishedIssues($transaction)->where('o.financial_transaction_id', $transactionId)->where('o.outcome', 'conflict');
+        $conflicts = $this->eligibility->conflicts($organizationId)->where('o.data_source_id', $transaction->data_source_id)
+            ->where('o.financial_transaction_id', $transactionId);
         $projection->selectRaw('EXISTS('.$conflicts->toSql().') AS has_conflict', $conflicts->getBindings());
         if ($transaction->stable_external_id !== null) {
-            $rejections = $this->publishedIssues($transaction)->where('o.rejected_external_id', $transaction->stable_external_id);
+            $rejections = $this->eligibility->rejections($organizationId)->where('o.data_source_id', $transaction->data_source_id)
+                ->where('o.rejected_external_id', $transaction->stable_external_id);
             $projection->selectRaw('EXISTS('.$rejections->toSql().') AS has_rejection', $rejections->getBindings());
         }
 
@@ -87,9 +90,11 @@ final readonly class PublishedTransactionEvidence
             $ineligibility[] = EligibilityReason::RowIdentity;
         }
 
-        $references = new ReferenceProjection(json_decode($evidence->reference_values, true, flags: JSON_THROW_ON_ERROR));
-        $settlementReferences = new ReferenceProjection(json_decode($evidence->settlement_reference_values, true, flags: JSON_THROW_ON_ERROR));
+        $references = $this->reference($evidence->reference_values, $evidence->reference_observation_id);
+        $settlementReferences = $this->reference($evidence->settlement_reference_values, $evidence->settlement_reference_observation_id);
         $instants = json_decode($evidence->occurred_at_values, true, flags: JSON_THROW_ON_ERROR);
+        $offsets = json_decode($evidence->utc_offset_seconds_values, true, flags: JSON_THROW_ON_ERROR);
+        $offsetAmbiguous = count($instants) === 1 && count($offsets) > 1;
         $description = $this->decodeValue($evidence->description ?? null);
         $instant = count($instants) === 1 ? $this->decodeValue($evidence->instant) : null;
         $components = [];
@@ -108,18 +113,15 @@ final readonly class PublishedTransactionEvidence
             $transactionId, $references, $settlementReferences,
             $description === null ? null : new PublishedEvidenceValue($description['id'], $description['value']),
             $instant === null ? null : new PublishedEvidenceValue($instant['id'], $instant['value'], $instant['offset'] ?? null),
-            count($instants) > 1, $components, $ineligibility,
+            count($instants) > 1, $components, $ineligibility, $offsetAmbiguous,
         );
     }
 
-    private function publishedIssues(FinancialTransaction $transaction): Builder
+    private function reference(string $json, ?int $observationId): ReferenceProjection
     {
-        return DB::table('transaction_observations as o')->selectRaw('1')
-            ->join('normalization_executions as e', fn (JoinClause $join) => $join
-                ->on('e.organization_id', '=', 'o.organization_id')->on('e.data_source_id', '=', 'o.data_source_id')
-                ->on('e.id', '=', 'o.normalization_execution_id'))
-            ->where('o.organization_id', $transaction->organization_id)->where('o.data_source_id', $transaction->data_source_id)
-            ->whereIn('e.status', NormalizationStatus::PUBLISHED);
+        $values = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+        return new ReferenceProjection($values, count($values) === 1 ? $observationId : null);
     }
 
     /** @return array{id:int,value:string,offset?:int}|null */
