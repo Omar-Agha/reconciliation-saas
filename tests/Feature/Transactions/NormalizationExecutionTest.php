@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\DataSources\Models\DataSource;
 use App\Modules\Ingestion\Queries\PreparedImportQuery;
+use App\Modules\Ingestion\Queries\PreparedNormalizationPage;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use App\Modules\Tenancy\TenantContext;
 use App\Modules\Transactions\Actions\RetryNormalization;
@@ -34,6 +35,28 @@ use Tests\Fixtures\Transactions\NormalizationFixture;
 use Tests\Fixtures\Transactions\PersistenceFixture;
 
 beforeEach(fn () => Bus::fake([NormalizePreparedImport::class]));
+
+it('rejects a checkpoint that skips a published row before it can commit provisional evidence', function (): void {
+    $fixture = PersistenceFixture::create(false);
+    $batch = $fixture->prepare('page-order', 3, false);
+    $run = Execution::start($batch, $fixture->actor);
+
+    app(TenantContext::class)->runForOrganization($batch->organization_id, function () use ($batch, $run): void {
+        $claim = app(NormalizationLifecycle::class)->claim($batch->organization_id, $run->id, 1);
+        $page = app(PreparedImportQuery::class)->normalizationPage($claim);
+        $skipped = new PreparedNormalizationPage([$page->rows[1]], false, $page->expectedRowCount, $page->parserVersion, $page->evaluatorVersion);
+        expect(fn () => app(CommitNormalization::class)->page($claim, $skipped, hrtime(true) + 10_000_000_000))
+            ->toThrow(NormalizationException::class)
+            ->and(DB::table('transaction_observations')->count())->toBe(0)
+            ->and(DB::table('financial_transactions')->count())->toBe(0)
+            ->and(Execution::execution($run->id)->last_source_position)->toBe(0);
+
+        $checkpoint = app(CommitNormalization::class)->page($claim, $page, hrtime(true) + 10_000_000_000);
+        app(CommitNormalization::class)->publish($checkpoint);
+        expect(Execution::execution($run->id)->materialized_count)->toBe(3)
+            ->and(Execution::auditCount('published', $run->id))->toBe(1);
+    });
+});
 
 it('normalizes multi-page sparse CSV and XLSX through admission, job middleware and audited publication', function (): void {
     $fixture = PersistenceFixture::create(false);

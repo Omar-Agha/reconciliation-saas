@@ -39,8 +39,6 @@ use ValueError;
  */
 final readonly class PreparedImportQuery
 {
-    private const WORKER_PAGE_SIZE = 32;
-
     public function __construct(
         private ImportBatchQuery $batches,
         private FinancialEvaluators $evaluators,
@@ -98,7 +96,7 @@ final readonly class PreparedImportQuery
                 }
 
                 [$rows, $next] = $this->traverse(
-                    $publication, $validation, $claim->cursor, self::WORKER_PAGE_SIZE,
+                    $publication, $validation, $claim->cursor, PreparedNormalizationPage::ROW_LIMIT,
                     $this->evaluators->pinnedMapping($validation),
                 );
             } catch (ImportValidationException) {

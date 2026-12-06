@@ -8,7 +8,10 @@ use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\RecordAuditEvent;
 use App\Modules\Ingestion\Queries\PreparedNormalizationPage;
 use App\Modules\Tenancy\TenantContext;
+use App\Modules\Transactions\Enums\NormalizationFailure;
 use App\Modules\Transactions\Enums\NormalizationStatus;
+use App\Modules\Transactions\Money\MoneyError;
+use App\Modules\Transactions\Money\MoneyException;
 use Illuminate\Support\Facades\DB;
 
 /** @internal Atomic financial checkpoints and publication. */
@@ -24,27 +27,21 @@ final readonly class CommitNormalization
     public function page(NormalizationClaim $claim, PreparedNormalizationPage $page, int $deadline): NormalizationClaim
     {
         return $this->authority->transaction(function () use ($claim, $page, $deadline): NormalizationClaim {
-            [$scope, $execution] = $this->authority->lockLive($claim);
-            $cursor = $claim->cursor;
-            $counts = $execution->outcomeCounts();
-            if ($page->expectedRowCount !== $execution->expected_row_count || $page->evaluatorVersion !== $claim->pin->evaluatorVersion
-                || ($execution->input_exhausted && (! $page->exhausted || $page->rows !== []))) {
-                throw new NormalizationException;
+            try {
+                [$scope, $execution, $outcomes] = $this->writer->appendPage($claim, $page, fn () => $this->checkDeadline($deadline));
+            } catch (MoneyException $failure) {
+                throw new NormalizationException($failure->reason === MoneyError::CatalogUnavailable
+                    ? NormalizationFailure::CatalogUnavailable : NormalizationFailure::PreparedContract);
             }
             if ($execution->input_exhausted) {
                 return $claim;
             }
 
-            foreach ($page->rows as $row) {
-                $this->checkDeadline($deadline);
-                if ($row->position <= $cursor) {
-                    throw new NormalizationException;
-                }
-                $outcome = $this->writer->write($claim, $row, requireNew: true);
-
-                $cursor = $row->position;
-                $counts[$outcome->outcome->value.'_count']++;
+            $counts = $execution->outcomeCounts();
+            foreach ($outcomes as $outcome) {
+                $counts[$outcome->value.'_count']++;
             }
+            $cursor = $page->rows[array_key_last($page->rows)]->position ?? $claim->cursor;
 
             $total = array_sum($counts);
             if ($total > $execution->expected_row_count || $page->exhausted !== ($total === $execution->expected_row_count)) {
