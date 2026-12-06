@@ -13,8 +13,8 @@ use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
-/** @internal Authorization for the configuration aggregate. */
-final readonly class ConfigurationAccess
+/** @internal Shared member authorization for Reconciliation. */
+final readonly class ReconciliationAccess
 {
     public function __construct(private TenantContext $tenant) {}
 
@@ -29,19 +29,22 @@ final readonly class ConfigurationAccess
     /**
      * @template TResult
      *
-     * @param  Closure(Organization, User): TResult  $operation
+     * @param  Closure(Organization, User, OrganizationMembership): TResult  $operation
      * @return TResult
      */
-    public function mutate(User $actor, Closure $operation): mixed
-    {
+    public function mutate(
+        User $actor,
+        Closure $operation,
+        OrganizationPermission $permission = OrganizationPermission::ManageReconciliationRules,
+    ): mixed {
         $organizationId = $this->organizationForActor($actor);
 
-        return DB::transaction(function () use ($actor, $organizationId, $operation): mixed {
+        return DB::transaction(function () use ($actor, $organizationId, $operation, $permission): mixed {
             $organization = Organization::query()->sharedLock()->findOrFail($organizationId);
             $verifiedActor = User::query()->sharedLock()->find($actor->id);
-            $this->authorize($verifiedActor, $organizationId, OrganizationPermission::ManageReconciliationRules);
+            $membership = $this->authorize($verifiedActor, $organizationId, $permission);
 
-            return $operation($organization, $verifiedActor);
+            return $operation($organization, $verifiedActor, $membership);
         });
     }
 
@@ -55,7 +58,7 @@ final readonly class ConfigurationAccess
     }
 
     /** @phpstan-assert User $actor */
-    private function authorize(?User $actor, int $organizationId, OrganizationPermission $permission): void
+    private function authorize(?User $actor, int $organizationId, OrganizationPermission $permission): OrganizationMembership
     {
         if ($actor === null || ! $actor->hasVerifiedEmail()) {
             throw new AuthorizationException;
@@ -66,5 +69,7 @@ final readonly class ConfigurationAccess
         if (! $membership?->role->allows($permission) || ! $membership->role->allows(OrganizationPermission::ViewFinancialRecords)) {
             throw new AuthorizationException;
         }
+
+        return $membership;
     }
 }

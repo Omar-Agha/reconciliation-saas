@@ -102,5 +102,12 @@
     "Publish a policy to activate this draft configuration.": "انشر سياسة لتفعيل مسودة هذا الإعداد.",
     "Enter a configuration name of up to 120 characters.": "أدخل اسماً للإعداد لا يتجاوز 120 حرفاً.",
     "Select two distinct sources.": "اختر مصدرين مختلفين.",
-    "Select active sources suitable for their declared roles.": "اختر مصادر نشطة تناسب أدوارها المحددة."
+    "Select active sources suitable for their declared roles.": "اختر مصادر نشطة تناسب أدوارها المحددة.",
+    "Provide a valid reconciliation configuration and request ID.": "أدخل إعداد تسوية ومعرّف طلب صالحين.",
+    "The reconciliation request includes unsupported fields.": "يتضمن طلب التسوية حقولاً غير مدعومة.",
+    "Provide the reconciliation configuration, both date ranges and a request ID.": "أدخل إعداد التسوية والنطاقين الزمنيين ومعرّف الطلب.",
+    "Choose a valid inclusive date range of up to 366 calendar days.": "اختر نطاقاً زمنياً صالحاً لا يتجاوز ٣٦٦ يوماً تقويمياً شاملاً تاريخَي البداية والنهاية.",
+    "Choose a supported currency.": "اختر عملة مدعومة.",
+    "Choose an active reconciliation configuration.": "اختر إعداد تسوية نشطاً.",
+    "This request ID was already used for a different reconciliation scope.": "سبق استخدام معرّف الطلب هذا لنطاق تسوية مختلف."
 }

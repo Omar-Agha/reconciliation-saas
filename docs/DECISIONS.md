@@ -349,6 +349,12 @@ Phase 4.1 implements two closed purposes, oriented scope with the same-pair cons
 
 Provision a zero-revision purpose lazily inside draft creation. Lock the organization, current actor, ordered sources when needed and the configuration before publishing. Pair uniqueness and the scoped pointer remain PostgreSQL constraints. Publish and activate together with audit, and preserve the prior version. Defer allocation revision advancement and amount/date-only fallback. See [Phase 4.1](PHASE-4.1-STATUS.md) and [later approvals](RECONCILIATION-DESIGN-DECISIONS.md#approval-boundaries).
 
+## D039 · Pin admission and checkpoint the published input prefix
+
+Phase 4.2 is approved for run admission and input loading. Acquire organization, current actor, ordered source, purpose and configuration locks before capturing both publication cutoffs and the purpose revision. A member can replay the same UUID and intent after archival under current admission authority. Independent duplicate submissions arbitrate through PostgreSQL uniqueness and create one audit. Historical loading uses only the exact persisted initiator membership and frozen boundary.
+
+Use the existing bounded Transactions projection and seal input loading through exact per-side checkpoints. Keep the revision-zero production availability adapter until Phase 4.4 supplies claim intervals. A nonzero revision without that adapter fails explicitly. Keep Search, Apply and the worker lifecycle under separate approvals. See [Phase 4.2](PHASE-4.2-STATUS.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

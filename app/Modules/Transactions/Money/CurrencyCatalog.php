@@ -32,6 +32,17 @@ final readonly class CurrencyCatalog
         return isset($this->editions[$edition]);
     }
 
+    public function supportsCode(string $code): bool
+    {
+        foreach ($this->editions as $edition) {
+            if (isset($edition[$code])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function resolve(int $edition, string $code, string $civilDate): ResolvedCurrency
     {
         if ($edition < 1) {

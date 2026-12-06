@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace App\Modules\Reconciliation\Queries;
 
 use App\Models\User;
-use App\Modules\Reconciliation\ConfigurationAccess;
 use App\Modules\Reconciliation\Models\Configuration;
 use App\Modules\Reconciliation\Models\ConfigurationVersion;
+use App\Modules\Reconciliation\ReconciliationAccess;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 use LogicException;
 
 final readonly class Configurations
 {
-    public function __construct(private ConfigurationAccess $access) {}
+    public function __construct(private ReconciliationAccess $access) {}
 
     /** @return list<ConfigurationDetails> */
     public function page(User $actor, int $afterId = 0, int $limit = 50): array

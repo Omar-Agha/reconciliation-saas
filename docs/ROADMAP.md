@@ -34,7 +34,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 4 — Reconciliation domain and matching engine
 
-**Status — Phase 4.1 configuration foundation implemented for architectural review.** Phase 4.2 requires separate approval. See the [Phase 4.1 verification record](PHASE-4.1-STATUS.md), [approval register](RECONCILIATION-DESIGN-DECISIONS.md) and [detailed implementation checkpoints](PHASE-4-ROADMAP.md).
+**Status — Phase 4.2 run admission and pinned-input loading implemented for architectural review.** Phase 4.3 requires separate approval. See the [Phase 4.2 verification record](PHASE-4.2-STATUS.md), [approval register](RECONCILIATION-DESIGN-DECISIONS.md) and [implementation checkpoints](PHASE-4-ROADMAP.md).
 
 - An authorized member can configure supported matching conditions and execute a run over two selected data sources in the same organization. Each run preserves its input scope, rule configuration, and engine version or equivalent execution identity.
 - The initial rule uses equality on the configured normalized reference and exact amounts in the same currency, with explicitly mapped transaction directions. The engine confirms only eligible, unambiguous one-to-one candidates. Tests cover ambiguous, unmatched, cross-currency, direction, and overlapping candidate cases. Results explain the applicable rule and outcome.

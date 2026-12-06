@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Modules\Reconciliation\Actions\AdmitRun;
+use App\Modules\Reconciliation\Actions\LoadRunInputs;
+use App\Modules\Reconciliation\Runs\RunRequest;
+use App\Modules\Tenancy\TenantContext;
+use App\Modules\Transactions\Models\NormalizationExecution;
+use App\Modules\Transactions\Normalization\CommitNormalization;
+use App\Modules\Transactions\Normalization\NormalizationAuthority;
+use App\Modules\Transactions\Normalization\NormalizationClaim;
+use App\Modules\Transactions\Normalization\PreparedPin;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+require __DIR__.'/../../../vendor/autoload.php';
+$app = require __DIR__.'/../../../bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+if (! $app->environment('testing') || $app->configurationIsCached() || config('database.default') !== 'pgsql'
+    || config('database.connections.pgsql.database') !== 'reconciliation_test' || config('database.connections.pgsql.url')
+    || count($argv) !== 7) {
+    exit(2);
+}
+
+[, $name, $mode, $userId, $organizationId, $recordId, $uuid] = $argv;
+DB::selectOne("SELECT set_config('application_name', ?, false)", [$name]);
+$tenant = app(TenantContext::class);
+
+try {
+    if ($mode === 'publish') {
+        $result = $tenant->runForOrganization((int) $organizationId, function () use ($organizationId, $recordId): string {
+            $execution = NormalizationExecution::query()->where('organization_id', (int) $organizationId)->findOrFail((int) $recordId);
+            $pin = new PreparedPin($execution->organization_id, $execution->data_source_id, $execution->import_batch_id,
+                $execution->import_validation_id, $execution->parsing_revision, app(NormalizationAuthority::class)->evaluatorVersion($execution));
+            app(CommitNormalization::class)->publish(new NormalizationClaim(
+                $pin, $execution->id, $execution->work_revision, $execution->lease_token, $execution->last_source_position,
+            ));
+
+            return $execution->refresh()->status->value;
+        });
+    } else {
+        $user = User::query()->findOrFail((int) $userId);
+        $result = $tenant->runForMember($user, (int) $organizationId, function () use ($mode, $user, $recordId, $uuid): array {
+            $run = $mode === 'load'
+                ? app(LoadRunInputs::class)->execute($user, (int) $recordId)
+                : app(AdmitRun::class)->execute($user, new RunRequest((int) $recordId, '2026-09-17', '2026-10-10', '2026-09-17', '2026-10-11', null, $uuid));
+
+            return ['id' => $run->id, 'left' => $run->left, 'right' => $run->right, 'revision' => $run->allocationRevision];
+        });
+    }
+} catch (AuthorizationException) {
+    $result = 'denied';
+} catch (ValidationException $failure) {
+    $result = array_keys($failure->errors());
+}
+echo json_encode($result, JSON_THROW_ON_ERROR);

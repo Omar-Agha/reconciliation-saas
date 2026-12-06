@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\RecordAuditEvent;
 use App\Modules\DataSources\Models\DataSource;
-use App\Modules\Reconciliation\ConfigurationAccess;
 use App\Modules\Reconciliation\ConfigurationStatus;
 use App\Modules\Reconciliation\Models\Configuration;
 use App\Modules\Reconciliation\Models\ConfigurationVersion;
@@ -16,6 +15,7 @@ use App\Modules\Reconciliation\Policy\MatchingPolicy;
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use App\Modules\Reconciliation\Policy\SourceRole;
 use App\Modules\Reconciliation\Queries\PolicyVersion;
+use App\Modules\Reconciliation\ReconciliationAccess;
 use App\Modules\Tenancy\Models\Organization;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class ManageConfigurations
 {
-    public function __construct(private ConfigurationAccess $access, private RecordAuditEvent $audit) {}
+    public function __construct(private ReconciliationAccess $access, private RecordAuditEvent $audit) {}
 
     public function createDraft(
         User $actor,

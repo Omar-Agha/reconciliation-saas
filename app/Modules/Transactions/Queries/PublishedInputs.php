@@ -19,6 +19,8 @@ use InvalidArgumentException;
 /** @internal Published facts for a member-authorized two-source financial input scope. */
 final readonly class PublishedInputs
 {
+    public const int PROJECTION_EDITION = 1;
+
     public function __construct(
         private CustomerTransactionAccess $access,
         private PublishedTransactions $transactions,

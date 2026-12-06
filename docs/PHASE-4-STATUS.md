@@ -12,4 +12,4 @@ The starting working tree had unrelated edits in `AGENTS.md`, `app/Filament/Cust
 | Implementation roadmap and integration | Completed `PHASE-4-ROADMAP.md` and aligned `ARCHITECTURE.md`, `DOMAIN.md`, `ROADMAP.md` and `DECISIONS.md` | Verified 4.0–4.7 coverage, dependencies, automated and manual acceptance, approvals, inherited commercial gates and local documentation links. |
 | Design handoff | Completed design and consistency review for architectural approval | Checked Markdown table shape and whitespace, documentation links and deliverable counts, plus the unchanged starting non-documentation diff. Phase 4 implementation, PostgreSQL race tests and performance targets await approval and later checkpoints. |
 
-Phase 4.2 requires separate architecture approval and authorization.
+Phase 4.2 is approved for the exact run-admission and input-loading boundary at `b63e5fd9d40d47f648ea22992cebfaf6afd07604`. See [Phase 4.2 status](PHASE-4.2-STATUS.md) for implementation and verification. Phase 4.3 requires separate architecture approval and authorization.

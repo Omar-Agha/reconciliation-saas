@@ -22,7 +22,7 @@
 
 ## Approval boundaries
 
-- **Before Phase 4.2** approve both persisted publication cutoffs, allocation revision and historical availability intervals, same-transaction source coordination, and exact run and actor authority.
+- **Phase 4.2 approved and implemented** both immutable cutoffs and the captured purpose revision, same-transaction source coordination for admission, exact run and initiating member, bounded deterministic input loading, and the historical availability interface. Phase 4.2 uses revision zero in production. Interval semantics at nonzero revisions are verified with synthetic PostgreSQL fixtures. The authoritative history adapter awaits Phase 4.4. [Phase 4.2 record](PHASE-4.2-STATUS.md)
 - **Before Phase 4.3** approve reciprocal completeness, the eight-candidate cap with ninth-row sentinel, competition from held, allocated and otherwise ineligible records, and contenders outside the customer's reporting dates. Approve explicit abstention and reference discrepancy semantics.
 - **Before Phase 4.4** approve exact source locking, fresh eligibility and allocation checks, current validity of required reference evidence, withholding on new ambiguity, no recomputation after a failed check, atomic decision/claims/outcomes/audit/checkpoint, and visibility of committed decisions after later run failure.
 - **Before Phase 4.5–4.7** approve execution actor and reauthorization semantics, recovery and development workload envelope, result disclosure and audit/retention policy for the environments under test. Commercial release gates stay open until separately verified.

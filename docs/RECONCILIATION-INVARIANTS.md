@@ -1,6 +1,6 @@
 # Reconciliation financial invariants
 
-The verification column is the acceptance plan. Phase 4.1 implements the configuration portions of R01, R04, R07, R10, R13 and R16, including atomic configuration audit and a purpose revision fixed at zero. The [Phase 4.1 record](PHASE-4.1-STATUS.md) distinguishes verified configuration behavior from later implementation gates. Scenario numbers refer to the [worked examples](RECONCILIATION.md#11-worked-financial-scenarios).
+The verification column is the acceptance plan. The [Phase 4.1 record](PHASE-4.1-STATUS.md) covers configuration behavior. The [Phase 4.2 record](PHASE-4.2-STATUS.md) verifies the run-admission and pinned-input portions of R01, R05–07, R13, R15, R16 and R20. Phase 4.2 captures revision zero in production and verifies future interval semantics against synthetic claims. Scenario numbers refer to the [worked examples](RECONCILIATION.md#11-worked-financial-scenarios).
 
 | ID and definition | Owner and application enforcement | PostgreSQL and concurrency | Required verification and failure cases |
 | --- | --- | --- | --- |

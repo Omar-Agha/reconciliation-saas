@@ -16,6 +16,8 @@ use Tests\Fixtures\Transactions\PersistenceFixture;
 
 it('applies and rolls back additively against populated published evidence and rolls back blocked DDL', function (): void {
     $migration = require database_path('migrations/2026_12_06_001300_create_reconciliation_configuration.php');
+    $runs = require database_path('migrations/2026_12_06_001400_create_reconciliation_runs.php');
+    DB::transaction($runs->down(...));
     DB::transaction($migration->down(...));
     try {
         $fixture = PersistenceFixture::create(false);
@@ -76,5 +78,6 @@ it('applies and rolls back additively against populated published evidence and r
         if (! Schema::hasTable('reconciliation_configurations')) {
             DB::transaction($migration->up(...));
         }
+        DB::transaction($runs->up(...));
     }
 });
