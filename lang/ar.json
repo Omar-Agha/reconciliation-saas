@@ -41,5 +41,14 @@
     "The value does not specify a valid, unambiguous date or time in the selected format.": "القيمة لا تحدد تاريخاً أو وقتاً صالحاً وغير ملتبس بالتنسيق المحدد.",
     "This declared stable identifier occurs more than once in the file.": "ورد المعرّف المحدد على أنه ثابت أكثر من مرة في الملف.",
     "This row has a different positional width from the header.": "عدد مواضع الخلايا في هذا الصف يختلف عن صف العناوين.",
-    "Transaction date": "تاريخ المعاملة"
+    "Transaction date": "تاريخ المعاملة",
+    "The required parser version is unavailable on the worker.": "إصدار المحلّل المطلوب غير متاح على عامل المعالجة.",
+    "This import is unavailable for reprocessing.": "هذا الاستيراد غير متاح لإعادة المعالجة.",
+    "Recovery requires a failed or cancelled request and an active data source.": "يتطلب الاسترداد طلباً فاشلاً أو ملغى ومصدر بيانات نشطاً.",
+    "Confirm the import reprocessing request.": "أكّد طلب إعادة معالجة الاستيراد.",
+    "The import batch changed. Refresh it before reprocessing.": "تغيّرت دفعة الاستيراد. حدّثها قبل إعادة المعالجة.",
+    "Use the recovery action for this reprocessing request.": "استخدم إجراء الاسترداد الخاص بطلب إعادة المعالجة هذا.",
+    "Resolve reprocessing before validating this import.": "أكمل إجراءات إعادة المعالجة قبل التحقق من هذا الاستيراد.",
+    "Submit a fresh validation for the current publication.": "أرسل طلب تحقق جديداً للإصدار المنشور حالياً.",
+    "Resolve reprocessing before changing this import mapping.": "أكمل إجراءات إعادة المعالجة قبل تغيير تعيين الحقول لهذا الاستيراد."
 }

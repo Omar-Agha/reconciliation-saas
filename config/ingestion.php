@@ -24,6 +24,8 @@ return [
         'batchBytes' => max(1, (int) env('INGESTION_INSERT_BATCH_BYTES', 2097152)),
         'seconds' => (int) env('INGESTION_PARSE_SECONDS', 45),
     ],
+    'reprocessing' => ['enabled' => (bool) env('INGESTION_REPROCESSING_ENABLED', false)],
+    'worker_release' => env('INGESTION_WORKER_RELEASE'),
     'validation' => [
         'max_rows' => max(1, min(100000, (int) env('INGESTION_VALIDATION_MAX_ROWS', 100000))),
         'chunk_rows' => max(1, min(128, (int) env('INGESTION_VALIDATION_CHUNK_ROWS', 64))),

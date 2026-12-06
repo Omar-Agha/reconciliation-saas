@@ -52,7 +52,7 @@ final readonly class RunImportParse
         try {
             $batch = DB::transaction(function () use ($scope, $revision, $token): ?ImportBatch {
                 $batch = ImportWorkLease::lock($scope, $revision, ImportBatchStatus::Parsing);
-                if ($batch === null || $batch->parse_lease_until?->isFuture() === true) {
+                if ($batch === null || ImportWorkLease::isLive($batch)) {
                     return null;
                 }
                 $this->discardStage($batch);
@@ -112,7 +112,14 @@ final readonly class RunImportParse
     private function parse(ImportBatch $batch, string $token, ParseLimits $limits, int $started): array
     {
         $limits->check($batch->file_size <= $limits->fileBytes);
-        $profile = ParserProfile::make($batch->file_format, $batch->parser_config ?? [], $batch->parser_version);
+        $reprocessing = $batch->reprocess_request_id !== null;
+        if ($reprocessing && ($batch->reprocess_base_revision !== $batch->published_revision
+            || $batch->reprocess_revision !== $batch->processing_revision)) {
+            throw new StaleImportWork;
+        }
+        $version = $reprocessing ? $batch->reprocess_parser_version : $batch->parser_version;
+        $configuration = $reprocessing ? $batch->reprocess_parser_config : $batch->parser_config;
+        $profile = ParserProfile::make($batch->file_format, $configuration ?? [], $version);
         $scope = ['organization_id' => $batch->organization_id, 'id' => $batch->id];
         $revision = $batch->processing_revision;
         $buffer = [];
@@ -125,8 +132,9 @@ final readonly class RunImportParse
             $limits->check();
             $before = hrtime(true);
             DB::transaction(function () use ($pending, $scope, $revision, $token): void {
-                ImportWorkLease::require($scope, $revision, ImportBatchStatus::Parsing, $token);
+                $batch = ImportWorkLease::require($scope, $revision, ImportBatchStatus::Parsing, $token);
                 ImportRow::query()->insert($pending);
+                ImportWorkLease::fenceReprocessingStage($batch, $token);
             });
             $insertion += hrtime(true) - $before;
             $buffer = [];
@@ -162,13 +170,15 @@ final readonly class RunImportParse
         $metadata['format'] = $batch->file_format->value;
         DB::transaction(function () use ($scope, $revision, $token, $metadata, $verifiedAt): void {
             $batch = ImportWorkLease::require($scope, $revision, ImportBatchStatus::Parsing, $token);
+            $reprocessing = $batch->reprocess_request_id !== null;
+            $request = $reprocessing ? $batch->reprocessingAudit() : [];
             $publication = new ImportParsePublication;
             $publication->organization_id = $batch->organization_id;
             $publication->data_source_id = $batch->data_source_id;
             $publication->import_batch_id = $batch->id;
             $publication->parsing_revision = $revision;
-            $publication->parser_version = $batch->parser_version ?? throw new ParseException(ParsingFailure::Infrastructure);
-            $publication->parser_config = $batch->parser_config ?? throw new ParseException(ParsingFailure::Infrastructure);
+            $publication->parser_version = ($reprocessing ? $batch->reprocess_parser_version : $batch->parser_version) ?? throw new ParseException(ParsingFailure::Infrastructure);
+            $publication->parser_config = ($reprocessing ? $batch->reprocess_parser_config : $batch->parser_config) ?? throw new ParseException(ParsingFailure::Infrastructure);
             $publication->parser_metadata = array_diff_key($metadata, ['header' => true, 'record_count' => true]);
             $publication->header_evidence = $metadata['header'];
             $publication->record_count = $metadata['record_count'];
@@ -179,13 +189,19 @@ final readonly class RunImportParse
             $publication->actor_label = self::WORKER_ACTOR;
             $publication->save();
 
+            $batch->parser_version = $publication->parser_version;
+            $batch->parser_config = $publication->parser_config;
             $batch->parser_metadata = $publication->metadata();
             $batch->published_revision = $publication->parsing_revision;
             $batch->evidence_verified_at = $publication->evidence_verified_at;
             $batch->status = ImportBatchStatus::AwaitingMapping;
             $batch->clearParsingLease();
+            if ($reprocessing) {
+                $batch->clearReprocessing();
+            }
             $batch->save();
-            $this->audit->execute(AuditAction::ImportBatchParsed, $batch, organization: $this->context->organization(), metadata: [
+            $action = $reprocessing ? AuditAction::ImportReprocessingCompleted : AuditAction::ImportBatchParsed;
+            $this->audit->execute($action, $batch, organization: $this->context->organization(), metadata: $request + [
                 'parser_version' => $publication->parser_version, 'record_count' => $publication->record_count,
             ], actorLabel: self::WORKER_ACTOR);
         });
@@ -211,7 +227,8 @@ final readonly class RunImportParse
         $batch->failure_code = $failure;
         $batch->processing_revision++;
         $batch->save();
-        $this->audit->execute(AuditAction::ImportBatchFailed, $batch, organization: $this->context->organization(), metadata: [
+        $action = $batch->reprocess_request_id === null ? AuditAction::ImportBatchFailed : AuditAction::ImportReprocessingFailed;
+        $this->audit->execute($action, $batch, organization: $this->context->organization(), metadata: $batch->reprocessingAudit() + [
             'failure_code' => $failure->value,
         ], actorLabel: self::WORKER_ACTOR);
     }

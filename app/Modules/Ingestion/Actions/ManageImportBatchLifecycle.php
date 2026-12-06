@@ -35,6 +35,7 @@ final readonly class ManageImportBatchLifecycle
         return $this->access->mutate($actor, OrganizationPermission::ImportFinancialRecords, function (Organization $organization) use ($actor, $batchId): ImportBatch {
             $batch = ImportBatch::query()->where('organization_id', $organization->id)->lockForUpdate()->findOrFail($batchId);
             Gate::forUser($actor)->authorize('cancel', $batch);
+            $this->requireOrdinaryLifecycle($batch);
 
             if ($batch->status === ImportBatchStatus::Cancelled) {
                 return $batch;
@@ -66,6 +67,7 @@ final readonly class ManageImportBatchLifecycle
     {
         $observed = $this->query->forActor($actor)->findOrFail($batchId);
         Gate::forUser($actor)->authorize('retry', $observed);
+        $this->requireOrdinaryLifecycle($observed);
 
         if (! $observed->status->canRetry()) {
             throw ValidationException::withMessages(['batch' => __('Only failed or cancelled import batches can be retried.')]);
@@ -77,6 +79,7 @@ final readonly class ManageImportBatchLifecycle
             $source = DataSource::query()->where('organization_id', $organization->id)->lockForUpdate()->findOrFail($observed->data_source_id);
             $batch = ImportBatch::query()->where('organization_id', $organization->id)->lockForUpdate()->findOrFail($observed->id);
             Gate::forUser($actor)->authorize('retry', $batch);
+            $this->requireOrdinaryLifecycle($batch);
 
             if (! $source->isActive()) {
                 throw ValidationException::withMessages(['batch' => __('Restore the data source before retrying this import.')]);
@@ -116,5 +119,12 @@ final readonly class ManageImportBatchLifecycle
 
             return $batch;
         });
+    }
+
+    private function requireOrdinaryLifecycle(ImportBatch $batch): void
+    {
+        if ($batch->reprocess_request_id !== null) {
+            throw ValidationException::withMessages(['batch' => __('Use the recovery action for this reprocessing request.')]);
+        }
     }
 }

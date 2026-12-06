@@ -13,7 +13,7 @@ final readonly class ParserProfile
 {
     public const LEGACY_VERSION = 1;
 
-    private const FINANCIAL_BLANK_VERSION = 2;
+    public const FINANCIAL_BLANK_VERSION = 2;
 
     public const VERSION = self::FINANCIAL_BLANK_VERSION;
 
@@ -22,8 +22,11 @@ final readonly class ParserProfile
     /** @param array<string, mixed> $options */
     public static function make(ImportFileFormat $format, array $options, ?int $version = self::VERSION): self
     {
-        if (! in_array($version, [self::LEGACY_VERSION, self::VERSION], true)) {
-            throw new ParseException(ParsingFailure::Unsupported);
+        if ($version === null) {
+            throw new ParseException(ParsingFailure::Infrastructure);
+        }
+        if (! in_array($version, self::supportedVersions(), true)) {
+            throw new ParseException(ParsingFailure::VersionUnavailable);
         }
         $values = Validator::make($options, [
             'header' => ['required', 'integer', 'min:1', 'max:1048576'],
@@ -39,6 +42,12 @@ final readonly class ParserProfile
         }
 
         return new self((int) $values['header'], is_string($delimiter) ? $delimiter : null, $values['worksheet'] ?? null, $version);
+    }
+
+    /** @return list<int> */
+    public static function supportedVersions(): array
+    {
+        return [self::LEGACY_VERSION, self::VERSION];
     }
 
     public static function layoutVersion(?int $version): ?int

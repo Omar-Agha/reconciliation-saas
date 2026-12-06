@@ -6,6 +6,8 @@ Approve a versioned Ingestion publication model for a canonical import. Keep one
 
 The approved Phase 3.5.2.1 persistence checkpoint is recorded in [D031](DECISIONS.md#d031--immutable-parsing-publications-under-the-canonical-import). The proposal below preserves the earlier design discussion. D031 controls initial admission scope, including the exclusion of Cancelled imports and the narrower Failed boundary.
 
+The approved execution checkpoint and actual operation are documented in [D032](DECISIONS.md#d032--fenced-parser-v1-to-v2-reprocessing) and the [Phase 3.5.2.2 status](PHASE-3.5.2.2-STATUS.md).
+
 ## Baseline constraints
 
 The import owns an immutable source, uploader, original bytes, byte count and hash. The current schema already partitions source rows by tenant, batch and work revision. However, the only published parsing revision is stored on the batch itself.

@@ -10,6 +10,7 @@ use App\Modules\Ingestion\Enums\EvidenceFailure;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ImportFileFormat;
 use App\Modules\Ingestion\Enums\ParsingFailure;
+use App\Modules\Ingestion\Enums\ReprocessingReason;
 use App\Modules\Ingestion\Enums\ValidationFailure;
 use App\Modules\Ingestion\Enums\ValidationStatus;
 use App\Modules\Tenancy\Models\Organization;
@@ -46,6 +47,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $parse_lease_until
  * @property string|null $parse_attempt_token
  * @property int $parse_attempts
+ * @property string|null $reprocess_request_id
+ * @property int|null $reprocess_base_revision
+ * @property int|null $reprocess_requested_revision
+ * @property int|null $reprocess_revision
+ * @property int|null $reprocess_parser_version
+ * @property array<string, mixed>|null $reprocess_parser_config
+ * @property int|null $reprocess_requested_by_user_id
+ * @property CarbonImmutable|null $reprocess_requested_at
+ * @property ReprocessingReason|null $reprocess_reason
  * @property int|null $current_validation_id
  * @property int|null $confirmed_by_user_id
  * @property CarbonImmutable|null $confirmed_at
@@ -55,7 +65,7 @@ final class ImportBatch extends Model
     /** @use HasFactory<ImportBatchFactory> */
     use HasFactory;
 
-    protected $hidden = ['storage_disk', 'object_key', 'file_sha256', 'parser_config', 'parser_metadata', 'parse_attempt_token'];
+    protected $hidden = ['storage_disk', 'object_key', 'file_sha256', 'parser_config', 'parser_metadata', 'parse_attempt_token', 'reprocess_parser_config'];
 
     protected static function newFactory(): ImportBatchFactory
     {
@@ -99,6 +109,9 @@ final class ImportBatch extends Model
             'parse_lease_until' => 'immutable_datetime',
             'parse_attempts' => 'integer',
             'confirmed_at' => 'immutable_datetime',
+            'reprocess_parser_config' => 'array',
+            'reprocess_requested_at' => 'immutable_datetime',
+            'reprocess_reason' => ReprocessingReason::class,
         ];
     }
 
@@ -136,6 +149,21 @@ final class ImportBatch extends Model
         $this->evidence_check_due_at = null;
         $this->parse_due_at = now()->toImmutable();
         $this->parse_attempts = 0;
+    }
+
+    public function clearReprocessing(): void
+    {
+        $this->forceFill([
+            'reprocess_request_id' => null, 'reprocess_base_revision' => null, 'reprocess_requested_revision' => null,
+            'reprocess_revision' => null, 'reprocess_parser_version' => null, 'reprocess_parser_config' => null,
+            'reprocess_requested_by_user_id' => null, 'reprocess_requested_at' => null, 'reprocess_reason' => null,
+        ]);
+    }
+
+    /** @return array{request_id:?string,base_revision:?int,work_revision:?int} */
+    public function reprocessingAudit(): array
+    {
+        return ['request_id' => $this->reprocess_request_id, 'base_revision' => $this->reprocess_base_revision, 'work_revision' => $this->reprocess_revision];
     }
 
     public function currentPublication(): ?ImportParsePublication

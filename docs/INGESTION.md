@@ -259,3 +259,9 @@ A member with import permission can open **Upload corrected file** from an eligi
 ### Existing v1 publications
 
 Version 1 evidence remains intact. Phase 3.5.2.1 stores each existing parse as an immutable publication and resolves diagnostics and permitted source previews from the validation’s own parsing revision. Current validation and preparation use the current publication. Existing retry can return a published import to mapping or resume a validation. A second publication requires a separately implemented promotion operation. See the [Phase 3.5.2.1 status and deployment procedure](PHASE-3.5.2.1-STATUS.md).
+
+## Phase 3.5.2.2 controlled reprocessing
+
+The backend accepts explicit reprocessing of a canonical v1 publication from verified Owners and Admins with import permission. The operation retains the original SHA-256, source, parser inputs, validation history, and row positions. Only the v1 to v2 empty-row policy transition is admitted. See the [status contracts, authorization matrix, and deployment sequence](PHASE-3.5.2.2-STATUS.md).
+
+Parsing uses the existing due-work scheduler and job. The previous publication stays readable by its original revision while the replacement is staged. Reprocessing commits the new publication, current pointer and audit together. After a successful replacement or explicit return to mapping, preparation requires fresh validation. The backend offers exact-revision cancellation, retry and return to mapping for retained requests.

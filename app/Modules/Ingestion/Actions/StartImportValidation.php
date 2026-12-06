@@ -36,6 +36,9 @@ final readonly class StartImportValidation
             $source = DataSource::query()->where('organization_id', $organization->id)->lockForUpdate()->findOrFail($observed->data_source_id);
             $batch = $query->lockForUpdate()->findOrFail($batchId);
             Gate::forUser($actor)->authorize('validateImport', $batch);
+            if ($batch->reprocess_request_id !== null) {
+                throw ValidationException::withMessages(['batch' => __('Resolve reprocessing before validating this import.')]);
+            }
 
             if (! Str::isUuid($requestKey) || ($mappingVersionId === null) === ($inlineMapping === null)) {
                 throw ValidationException::withMessages(['mapping' => __('Provide a request ID and exactly one saved version or inline mapping.')]);
@@ -46,6 +49,9 @@ final readonly class StartImportValidation
             $hash = hash('sha256', json_encode([$mappingVersionId, $inline, $overrides], JSON_THROW_ON_ERROR));
             $saved = $batch->validations()->where('request_key', $requestKey)->first();
             if ($saved !== null) {
+                if ($saved->parsing_revision !== $batch->published_revision || $batch->current_validation_id === null) {
+                    throw ValidationException::withMessages(['batch' => __('Submit a fresh validation for the current publication.')]);
+                }
                 if ($saved->request_hash !== $hash) {
                     throw ValidationException::withMessages(['mapping' => __('This request ID was already used with different mapping settings.')]);
                 }

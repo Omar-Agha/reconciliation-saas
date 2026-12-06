@@ -301,6 +301,16 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Consequences.** This checkpoint permits only first publication. A later checkpoint may implement audited, fenced promotion after approving execution details. The initial product scope is a verified Owner or Admin with ImportFinancialRecords, an active source at admission, and an Awaiting Mapping import or explicitly supported Failed case with a publication. Ready, Cancelled, Parsing, Validating, Prepared and normalized imports are excluded. The initial transition is v1 to v2 with the same worksheet, header and delimiter, fresh validation, audit-based failed-attempt provenance and indefinite historical publication retention pending an approved retention policy. Authorized work may finish after source archival or membership revocation. The cutover requires compatible workers and a write fence. See [deployment and rollback](PHASE-3.5.2.1-STATUS.md#deployment-and-rollback).
 
+## D032 · Fenced parser v1 to v2 reprocessing
+
+**Status.** Approved for Phase 3.5.2.2 backend execution.
+
+**Decision.** Store one retained request on the canonical batch. Keep the current publication mirrors on the base until the pinned target parse succeeds. Admit v1 Awaiting Mapping imports and Failed imports whose exact current validation failed with the limit or infrastructure category. Require an active source and verified Owner or Admin for admission, explicit retry, and return to mapping. Cancellation of admitted work remains available to those roles on an archived source. Already admitted workers use organization context and the exact durable work claim.
+
+**Rationale.** Batch locks and existing work revisions serialize the change without creating a replacement import or a second lifecycle aggregate. PostgreSQL verifies the legal transition and expiry at transaction commit. The application remains responsible for operator authorization, source status, request confirmation, and worker token ownership.
+
+**Consequences.** Keep new admission disabled until compatible Horizon workers are deployed and identified. A failure or cancellation preserves the base publication and the pinned retry request. A successful promotion retains prior publications, requires fresh validation, and leaves normalization opt-in. The customer workflow and inherited release gates remain separate. See [Phase 3.5.2.2](PHASE-3.5.2.2-STATUS.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

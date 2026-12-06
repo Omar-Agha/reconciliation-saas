@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property int $id
+ * @property int|null $actor_user_id
+ * @property array<string, mixed> $metadata
  * @property AuditAction $action
  */
 final class AuditEvent extends Model

@@ -44,6 +44,7 @@ final readonly class ImportPreviewQuery
         $batch = $this->batches->forActor($actor)->findOrFail($batchId);
         Gate::forUser($actor)->authorize('download', $batch);
         Gate::forUser($actor)->authorize('validateImport', $batch);
+        abort_if($batch->reprocess_request_id !== null, 409);
         $publication = $batch->currentPublication();
         abort_if($publication === null, 404);
         $mapping = ColumnMapping::make($configuration, $batch);

@@ -53,7 +53,10 @@ final readonly class ManageMappingTemplates
         return $this->access->mutate($actor, OrganizationPermission::ManageDataSources, function (Organization $organization) use ($actor, $sourceId, $templateId, $batchId, $configuration): MappingVersion {
             $source = $this->activeSource($organization, $sourceId);
             $scope = ['organization_id' => $organization->id, 'data_source_id' => $source->id];
-            $batch = ImportBatch::query()->where($scope)->whereNotNull('published_revision')->findOrFail($batchId);
+            $batch = ImportBatch::query()->where($scope)->whereNotNull('published_revision')->lockForUpdate()->findOrFail($batchId);
+            if ($batch->reprocess_request_id !== null) {
+                throw ValidationException::withMessages(['batch' => __('Resolve reprocessing before changing this import mapping.')]);
+            }
             $template = MappingTemplate::query()->where($scope)->lockForUpdate()->findOrFail($templateId);
             if ($template->archived_at !== null) {
                 throw ValidationException::withMessages(['template' => __('An archived template cannot publish versions.')]);

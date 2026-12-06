@@ -29,6 +29,12 @@ enum AuditAction: string
     case ImportBatchCreated = 'import_batch.created';
     case ImportBatchParsingStarted = 'import_batch.parsing_started';
     case ImportBatchParsed = 'import_batch.parsed';
+    case ImportReprocessingStarted = 'import_batch.reprocessing_started';
+    case ImportReprocessingCompleted = 'import_batch.reprocessing_completed';
+    case ImportReprocessingFailed = 'import_batch.reprocessing_failed';
+    case ImportReprocessingRetried = 'import_batch.reprocessing_retried';
+    case ImportReprocessingCancelled = 'import_batch.reprocessing_cancelled';
+    case ImportReprocessingReturnedToMapping = 'import_batch.reprocessing_returned_to_mapping';
     case ImportBatchCancelled = 'import_batch.cancelled';
     case ImportBatchFailed = 'import_batch.failed';
     case ImportBatchRetried = 'import_batch.retried';
@@ -59,6 +65,10 @@ enum AuditAction: string
             self::NormalizationPublished => ['work_revision', 'materialized_count', 'observed_count', 'conflict_count', 'rejected_count'],
             self::ImportBatchParsingStarted => ['parser_version'],
             self::ImportBatchParsed => ['parser_version', 'record_count'],
+            self::ImportReprocessingStarted => ['request_id', 'base_revision', 'work_revision', 'workflow_revision', 'reason', 'parser_version'],
+            self::ImportReprocessingCompleted => ['request_id', 'base_revision', 'work_revision', 'parser_version', 'record_count'],
+            self::ImportReprocessingFailed => ['request_id', 'base_revision', 'work_revision', 'failure_code'],
+            self::ImportReprocessingRetried, self::ImportReprocessingCancelled, self::ImportReprocessingReturnedToMapping => ['request_id', 'base_revision', 'work_revision'],
             self::ImportBatchFailed, self::ImportValidationFailed => ['failure_code'],
             self::MappingVersionCreated => ['version_number'],
             self::ImportValidationStarted => ['revision', 'validator_version'],
