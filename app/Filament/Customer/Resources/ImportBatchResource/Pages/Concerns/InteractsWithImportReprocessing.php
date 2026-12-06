@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Customer\Resources\ImportBatchResource\Pages\Concerns;
 
 use App\Filament\Customer\CustomerAccess;
+use App\Filament\Customer\Ingestion\IngestionDisplay;
 use App\Filament\Customer\Resources\ImportBatchResource;
 use App\Models\User;
 use App\Modules\Ingestion\Actions\ManageImportReprocessing;
@@ -12,6 +13,7 @@ use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ReprocessingReason;
 use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Parsing\ParserProfile;
+use App\Modules\Ingestion\Queries\ImportReprocessingQuery;
 use App\Modules\Tenancy\TenantContext;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -28,6 +30,37 @@ trait InteractsWithImportReprocessing
     /** @var array{name:string,uuid:string,workflow:int,base:?int}|null */
     #[Locked]
     public ?array $reprocessingIntent = null;
+
+    #[Locked]
+    public ?string $reprocessingPollState = null;
+
+    public function pollReprocessing(): void
+    {
+        $batch = ImportBatchResource::getEloquentQuery()->with('dataSource:id,name,archived_at')->findOrFail($this->batch()->id, [
+            'id', 'data_source_id', 'status', 'failure_code', 'processing_revision',
+            'reprocess_request_id', 'reprocess_base_revision', 'reprocess_parser_version', 'reprocess_revision',
+            'parse_attempts', 'parse_lease_until', 'parse_due_at',
+        ]);
+        $status = app(ImportReprocessingQuery::class)->forScopedBatch($batch);
+        if ($this->activeReprocessingState($batch, $status) === $this->reprocessingPollState && $this->reprocessingPollState !== null) {
+            $this->skipRender();
+        }
+    }
+
+    /** @param array{request_id:string, status:string, base_revision:?int, target_version:?int, workflow_revision:int, work_revision:?int, failure_code:?string, delivery:?string}|null $status */
+    private function activeReprocessingState(ImportBatch $batch, ?array $status): ?string
+    {
+        if ($status === null || $batch->status !== ImportBatchStatus::Parsing) {
+            return null;
+        }
+
+        $role = app(CustomerAccess::class)->run(fn (User $actor, TenantContext $context) => $context->membership()->role);
+
+        return hash('sha256', json_encode([
+            $status, $role->value, $batch->dataSource?->name, $batch->dataSource?->isActive(),
+            IngestionDisplay::processing($batch)['delayed'] ?? false,
+        ], JSON_THROW_ON_ERROR));
+    }
 
     #[Computed]
     public function canManageReprocessing(): bool

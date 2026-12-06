@@ -9,6 +9,7 @@ use App\Modules\Tenancy\Models\Organization;
 use App\Modules\Tenancy\Models\OrganizationMembership;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
 
 final class TenantContext
 {
@@ -60,6 +61,34 @@ final class TenantContext
         }
 
         return $this->run($membership->organization, $membership, $callback);
+    }
+
+    /**
+     * Share the membership check across presentation calls in the same authenticated request.
+     * Mutations still recheck current authority under their database locks.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $callback
+     * @return TResult
+     */
+    public function runForRequestMember(Request $request, User $actor, Organization $organization, Closure $callback): mixed
+    {
+        if ($this->organization !== null || ! $actor->hasVerifiedEmail()) {
+            return $this->runForMember($actor, $organization->id, $callback);
+        }
+
+        $key = self::class.'.membership.'.$organization->id.'.'.$actor->id;
+        $membership = $request->attributes->get($key);
+        if (! $membership instanceof OrganizationMembership) {
+            $membership = $organization->memberships()->where('user_id', $actor->id)->first();
+            if ($membership === null) {
+                throw new AuthorizationException(__('Organization membership is required.'));
+            }
+            $request->attributes->set($key, $membership);
+        }
+
+        return $this->run($organization, $membership, $callback);
     }
 
     /**

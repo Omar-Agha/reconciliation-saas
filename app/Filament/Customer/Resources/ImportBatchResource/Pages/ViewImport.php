@@ -132,6 +132,7 @@ final class ViewImport extends ViewRecord
             return [$publications, $previous, $preview, $rows];
         });
         $reprocessing = app(ImportReprocessingQuery::class)->forScopedBatch($batch);
+        $this->reprocessingPollState = $this->activeReprocessingState($batch, $reprocessing);
         $layoutChanged = $previous !== null && ColumnMapping::structureSignature($batch, $previous) !== ColumnMapping::structureSignature($batch, $publication);
         $previewMetadata = $preview?->metadata() ?? [];
         $history = $batch->published_revision === null ? null : app(CustomerAccess::class)->run(

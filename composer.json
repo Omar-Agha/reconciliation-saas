@@ -41,6 +41,7 @@
         "post-install-cmd": "@php artisan filament:assets --ansi",
         "post-update-cmd": "@php artisan filament:assets --ansi",
         "test": "@php artisan test",
+        "test:bounded": "@php tests/run-bounded.php",
         "lint": "pint --test",
         "analyse": "phpstan analyse --memory-limit=512M"
     },

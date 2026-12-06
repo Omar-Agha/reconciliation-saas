@@ -11,10 +11,11 @@ use App\Modules\Tenancy\Models\Organization;
 use App\Modules\Tenancy\TenantContext;
 use Closure;
 use Filament\Facades\Filament;
+use Illuminate\Http\Request;
 
 class CustomerAccess
 {
-    public function __construct(private readonly TenantContext $context) {}
+    public function __construct(private readonly TenantContext $context, private readonly Request $request) {}
 
     /**
      * @template TValue
@@ -30,9 +31,10 @@ class CustomerAccess
         abort_unless($actor instanceof User && $organization instanceof Organization, 403);
 
         // Establish application context around the operation on both full requests and Livewire updates.
-        return $this->context->runForMember(
+        return $this->context->runForRequestMember(
+            $this->request,
             $actor,
-            (int) $organization->getKey(),
+            $organization,
             fn () => $callback($actor, $this->context),
         );
     }

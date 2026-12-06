@@ -7,10 +7,13 @@ use App\Models\User;
 use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\Models\AuditEvent;
 use App\Modules\DataSources\Actions\ManageDataSources;
+use App\Modules\Ingestion\Actions\ImportWorkLease;
 use App\Modules\Ingestion\Actions\ManageImportBatchLifecycle;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
+use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -112,4 +115,28 @@ it('rejects a stale confirmation when the batch changes after the dialog opens',
     $page->call('callMountedAction');
     expect($fixture->batch->refresh()->status)->toBe(ImportBatchStatus::Cancelled)
         ->and($fixture->batch->reprocess_request_id)->toBeNull();
+});
+
+it('updates the reprocessing poll when the lease or publication changes and rechecks membership', function (): void {
+    $fixture = ReprocessingFixture::create();
+    $batch = $fixture->admit((string) Str::uuid());
+    $admin = User::factory()->create();
+    $membership = addTestMember($fixture->source->organization, $admin, OrganizationRole::Admin);
+    reprocessingImportPage($fixture, $admin);
+    $page = Livewire::test(ViewImport::class, ['record' => $batch->id])->assertSee('Waiting for worker or delivery');
+    $waiting = $page->get('reprocessingPollState');
+    $page->call('pollReprocessing')->assertSet('reprocessingPollState', $waiting);
+    expect(fn () => $page->set('reprocessingPollState', 'forged'))->toThrow(CannotUpdateLockedPropertyException::class);
+
+    DB::transaction(fn () => ImportWorkLease::claim(ImportBatch::query()->lockForUpdate()->findOrFail($batch->id), (string) Str::uuid()));
+    $page->call('pollReprocessing')->assertNotSet('reprocessingPollState', $waiting)->assertSee('Reprocessing is active');
+
+    $membership->delete();
+    $page->call('pollReprocessing')->assertForbidden();
+
+    DB::table('import_batches')->where('id', $batch->id)->update(['parse_lease_until' => null, 'parse_attempt_token' => null]);
+    ReprocessingFixture::deliver($batch);
+    reprocessingImportPage($fixture, $fixture->actor);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->call('pollReprocessing')
+        ->assertSet('reprocessingPollState', null)->assertSee('Reprocessing completed');
 });

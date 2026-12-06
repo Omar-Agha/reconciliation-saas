@@ -15,7 +15,7 @@
     };
 @endphp
 <x-filament-panels::page>
-    <div @if($processing) wire:poll.5s.visible @endif style="display:grid;gap:1.5rem">
+    <div @if($reprocessingPollState) wire:poll.5s.visible="pollReprocessing" @elseif($processing) wire:poll.5s.visible @endif style="display:grid;gap:1.5rem">
         <x-filament::section :heading="__('Import progress')">
             <div role="status" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
                 <x-filament::badge :color="Display::color($batch->status)">{{ Display::status($batch->status) }}</x-filament::badge>
