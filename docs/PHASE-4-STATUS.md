@@ -1,6 +1,6 @@
 # Phase 4 status
 
-Phase 4.0 began at the approved checkpoint `9678344ed3f6bd96094d10ce5a2789074febee6c`. Phase 3 is approved for continued development. Its verification is inherited and its commercial release gates remain open. Phase 4.0 is a design assignment. Phase 4.1 and later require architectural approval.
+Phase 4.0 began at the approved checkpoint `9678344ed3f6bd96094d10ce5a2789074febee6c`. Phase 3 is approved for continued development and its commercial release gates remain open. Phase 4.0 was approved for the exact-reference configuration foundation at `0470f81a5076096194f9602f9db2f02b1f92db7d`. See [Phase 4.1 status](PHASE-4.1-STATUS.md) for implementation and verification.
 
 The starting working tree had unrelated edits in `AGENTS.md`, `app/Filament/Customer/CustomerAccess.php`, `app/Filament/Customer/Resources/ImportBatchResource/Pages/ViewImport.php`, `app/Providers/HorizonServiceProvider.php` and `bootstrap/providers.php`.
 
@@ -12,4 +12,4 @@ The starting working tree had unrelated edits in `AGENTS.md`, `app/Filament/Cust
 | Implementation roadmap and integration | Completed `PHASE-4-ROADMAP.md` and aligned `ARCHITECTURE.md`, `DOMAIN.md`, `ROADMAP.md` and `DECISIONS.md` | Verified 4.0–4.7 coverage, dependencies, automated and manual acceptance, approvals, inherited commercial gates and local documentation links. |
 | Design handoff | Completed design and consistency review for architectural approval | Checked Markdown table shape and whitespace, documentation links and deliverable counts, plus the unchanged starting non-documentation diff. Phase 4 implementation, PostgreSQL race tests and performance targets await approval and later checkpoints. |
 
-Phase 4.0 design is complete and awaits architectural review. The development database and private storage were outside this assignment's operations. Phase 4.1 awaits explicit authorization.
+Phase 4.2 requires separate architecture approval and authorization.

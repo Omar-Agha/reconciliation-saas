@@ -335,13 +335,19 @@ Use Laravel's sub-minute background scheduler for the existing normalization dis
 
 ## D037 · Phase 4.0 reconciliation architecture
 
-**Status** — Proposed. Phase 3 is approved for continued development at `9678344ed3f6bd96094d10ce5a2789074febee6c`. Phase 4 implementation and changes to Transactions interfaces require separate approval.
+**Status** — Phase 4.0 is approved for the Phase 4.1 configuration foundation. Changes to Transactions interfaces and implementation of runs, matching and allocation require separate approval.
 
 **Decision for review** — Use bounded exact one-to-one matching of published eligible records with reciprocal uniqueness, a pinned input and allocation revision, and organization-and-purpose full-consumption claims. Stage all candidate decisions before authoritative application. Keep each decision, claims and audit atomic, and publish the completed run report separately. Coordinate live eligibility with existing source-publication locks. Preserve historical matches and expose later published holds for review.
 
 **Rationale** — One payment can document an order collection and separately appear in a bank settlement. Purpose ownership permits that relationship while preventing duplicate consumption for either purpose. Bounded reciprocal search avoids resolving contested evidence by traversal order. Short decision transactions preserve the source publication boundary and allow safe resumption.
 
 See the [design decision register](RECONCILIATION-DESIGN-DECISIONS.md) for alternatives, approvals, scope deferrals and risks.
+
+## D038 · Version the exact-reference configuration
+
+Phase 4.1 implements two closed purposes, oriented scope with the same-pair constraint, and typed immutable reference-only policy. Allow current role-compatible source classifications and an explicit role declaration for Other. Configuration creation requires attestation of independent sources. Require publication before archival so that reactivation can validate the existing policy. Keep current display names separate from immutable identity, orientation and policy provenance.
+
+Provision a zero-revision purpose lazily inside draft creation. Lock the organization, current actor, ordered sources when needed and the configuration before publishing. Pair uniqueness and the scoped pointer remain PostgreSQL constraints. Publish and activate together with audit, and preserve the prior version. Defer allocation revision advancement and amount/date-only fallback. See [Phase 4.1](PHASE-4.1-STATUS.md) and [later approvals](RECONCILIATION-DESIGN-DECISIONS.md#approval-boundaries).
 
 ## Open questions by phase
 

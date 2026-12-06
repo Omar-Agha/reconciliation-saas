@@ -21,6 +21,11 @@ enum AuditAction: string
     case DataSourceUpdated = 'data_source.updated';
     case DataSourceArchived = 'data_source.archived';
     case DataSourceRestored = 'data_source.restored';
+    case ReconciliationConfigurationCreated = 'reconciliation.configuration.created';
+    case ReconciliationConfigurationRenamed = 'reconciliation.configuration.renamed';
+    case ReconciliationPolicyPublished = 'reconciliation.policy.published_and_activated';
+    case ReconciliationConfigurationArchived = 'reconciliation.configuration.archived';
+    case ReconciliationConfigurationReactivated = 'reconciliation.configuration.reactivated';
     case TransactionSourceContractApproved = 'transaction_source_contract.approved';
     case NormalizationRequested = 'normalization.requested';
     case NormalizationRetried = 'normalization.retried';
@@ -58,6 +63,12 @@ enum AuditAction: string
             self::MemberRemoved => ['member_user_id', 'role'],
             self::OwnershipTransferred => ['previous_owner_user_id', 'owner_user_id'],
             self::DataSourceUpdated => ['changed_fields'],
+            self::ReconciliationConfigurationCreated => ['purpose_code', 'left_source_id', 'right_source_id', 'left_role', 'right_role', 'sources_confirmed'],
+            self::ReconciliationPolicyPublished => [
+                'version_id', 'version_number', 'previous_version_id', 'policy_schema_version', 'strategy_code', 'strategy_version',
+                'amount_basis', 'unit_policy', 'reference_policy', 'cardinality', 'direction_mask', 'max_forward_days',
+            ],
+            self::ReconciliationConfigurationArchived, self::ReconciliationConfigurationReactivated => ['version_id'],
             self::TransactionSourceContractApproved => ['data_source_id', 'identity_mode', 'contract_version'],
             self::NormalizationRequested => ['data_source_id', 'import_batch_id', 'validation_id', 'work_revision', 'normalizer_version', 'catalog_version'],
             self::NormalizationRetried => ['work_revision'],

@@ -1,0 +1,17 @@
+# Phase 4.1 status
+
+Approved starting checkpoint `0470f81a5076096194f9602f9db2f02b1f92db7d`. The five unrelated edits had combined diff SHA-256 `653358fd32515df82f13388fbf43a0864a4f5d5c21695f7e6f0255196aa72322`.
+
+The brief authorizes only the configuration foundation. Approved policy means full one-to-one, Order collection and Provider settlement, exact normalized primary amount and identical currency/scale, explicit ordered directions, equal civil dates or forward delay of one to three calendar days, and byte-exact shared reference as the sole strategy. Existing Transactions exclusions apply. Amount/date-only and explicit settlement grouping are deferred. Run, candidate, match and allocation work await the separate gates.
+
+| Unit | Implementation | Verification |
+| --- | --- | --- |
+| Authorization and baseline review | Reviewed repository scope, actual permissions, classifications, audit and design dispositions | Starting commit and five-file fingerprint verified. |
+| Policy and schema | Added the closed typed policies and the three-table PostgreSQL migration. | Fresh migration passed on disposable PostgreSQL 18. Focused policy and direct constraint checks passed. |
+| Mutation and read interfaces | Added scoped actions and bounded DTO queries, lifecycle audit, ordered authority locks and localized messages. | Lifecycle, authorization, read gates, same/reversed pair constraints, audit failure rollback and reactivation passed. |
+| PostgreSQL verification and documentation | Added focused PostgreSQL constraint, race and migration fixtures. | Focused suite passed 27 tests and 134 assertions. Independent connections verified publication contention, purpose provisioning, membership revocation and email verification change. Populated upgrade and rollback preserved the exact financial and ingestion row fingerprint. A blocked source-table DDL attempt raised PostgreSQL `55P03` and left no partial schema. |
+| Handoff | Updated the Phase 4 design, roadmap, invariant and decision records with approved policy and future gates. | Full PostgreSQL 18.7 regression at 512 MiB and bounded 128 MiB regression each passed 389 tests and 3,107 assertions, including Tenancy, Data Sources, Audit behavior and Reconciliation. Larastan passed in single-process debug mode because the sandbox blocks its default parallel listener. Isolated-candidate Pint, Vue typecheck, Vite build to a temporary directory, 17 Arabic translations and placeholder checks, Markdown links and whitespace checks passed. |
+
+Fresh migration on the disposable database passed before the focused suite. The first focused invocation then encountered functions left by the existing fresh-test harness on that migrated database. Cleared only the disposable schema before repeating successfully. The additive test separately rehearsed blocked DDL, populated migration, rollback and exact historical row preservation.
+
+Phase 4.1 implementation and verification are complete and await architectural review. The disposable container was stopped. Development PostgreSQL, Redis and private evidence storage were outside these operations. The five unrelated edits retained their starting fingerprint. Production migration sizing remains a commercial gate. The approved-scope boundary, candidate completeness and commit-time checks in the [approval register](RECONCILIATION-DESIGN-DECISIONS.md#approval-boundaries) remain ahead.
