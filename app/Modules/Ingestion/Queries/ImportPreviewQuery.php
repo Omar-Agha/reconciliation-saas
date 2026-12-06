@@ -18,24 +18,22 @@ use Illuminate\Support\Facades\Gate;
  */
 final readonly class ImportPreviewQuery
 {
-    public function __construct(private ImportBatchQuery $batches, private FinancialEvaluators $evaluators) {}
+    public function __construct(private ImportBatchQuery $batches, private FinancialEvaluators $evaluators, private ImportPublicationQuery $publications) {}
 
     /** @return Paginator<int,ImportRow> */
-    public function source(User $actor, int $batchId, ?int $validationId = null, ?int $position = null): Paginator
+    public function source(User $actor, int $batchId, ?int $validationId = null, ?int $position = null, ?int $publicationRevision = null): Paginator
     {
         $batch = $this->batches->forActor($actor)->findOrFail($batchId);
         Gate::forUser($actor)->authorize('download', $batch);
-        $publication = $validationId === null
-            ? $batch->currentPublication()
-            : $batch->validations()->findOrFail($validationId)->publication();
+        abort_if($validationId !== null && $publicationRevision !== null, 404);
+        $publication = match (true) {
+            $validationId !== null => $batch->validations()->findOrFail($validationId)->publication(),
+            $publicationRevision !== null => $this->publications->evidence($actor, $batch, $publicationRevision),
+            default => $batch->currentPublication(),
+        };
         abort_if($publication === null, 404);
 
-        $rows = $publication->rows();
-        if ($position !== null) {
-            $rows->where('source_position', $position);
-        }
-
-        return $rows->orderBy('source_position')->simplePaginate(10, pageName: 'rows');
+        return $this->publications->rows($actor, $batch, $publication, $position);
     }
 
     /** @return MappedSample */

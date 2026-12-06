@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'title' => 'Updated parser available',
+    'guide' => 'Reprocess this import using the original file already on record. Its checksum and previous parsing and validation evidence are preserved. Confirm a mapping and run fresh validation before preparing the import.',
+    'paths' => 'For incorrect field assignments, configure the mapping. If the file contains incorrect financial data, upload a corrected file. Use the parser update for eligible imports.',
+    'confirm' => 'I confirm this action',
+    'current' => 'Current publication',
+    'parser' => 'Parser v:version',
+    'target' => 'Target parser',
+    'base' => 'Publication :revision remains current while this request is pending or unresolved.',
+    'pending' => 'Replacement parser v:version',
+    'waiting' => 'Waiting for worker or delivery',
+    'active' => 'Reprocessing is active',
+    'retry_pending' => 'Waiting for the scheduled retry',
+    'failed' => 'Reprocessing failed',
+    'cancelled' => 'Reprocessing cancelled',
+    'complete' => 'Reprocessing completed',
+    'comparison' => 'Parser v:previous published :before rows. Parser v:current published :after rows.',
+    'fresh' => 'Confirm the mapping and run fresh validation before preparing this publication.',
+    'layout' => 'The published column layout changed. A mapping saved for the earlier layout cannot be reused. Configure a new mapping for the current layout.',
+    'history' => 'Parsing publication history',
+    'historical' => 'Historical',
+    'revision' => 'Publication :revision',
+    'preview' => 'Inspect publication :revision',
+    'previewing' => 'Showing source rows from publication :revision',
+    'return_current' => 'Show current source rows',
+    'pages' => 'Publication history pages',
+    'archive' => 'Restore the data source before retrying reprocessing or returning to the previous mapping.',
+    'unavailable' => 'The original file is saved, but processing requires an updated file parser. Try again when the service is available or contact support with the import reference.',
+    'actions' => [
+        'start' => 'Reprocess with updated parser',
+        'retry' => 'Retry reprocessing',
+        'cancel' => 'Cancel reprocessing',
+        'resumeMapping' => 'Return to previous mapping',
+    ],
+    'confirmations' => [
+        'start' => 'Reprocessing keeps the original file, its checksum, and previous parsing and validation evidence. You will need to confirm a mapping and run fresh validation.',
+        'retry' => 'Retry uses the same original, base publication and pinned target parser.',
+        'cancel' => 'Cancellation stops the replacement and preserves existing published evidence.',
+        'resumeMapping' => 'The previous publication remains current. Confirm a mapping and run fresh validation to prepare it.',
+    ],
+    'feedback' => [
+        'start' => 'Reprocessing requested',
+        'retry' => 'Reprocessing retry requested',
+        'cancel' => 'Reprocessing cancelled',
+        'resumeMapping' => 'Returned to previous mapping',
+    ],
+];

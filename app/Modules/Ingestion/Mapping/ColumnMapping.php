@@ -6,6 +6,7 @@ namespace App\Modules\Ingestion\Mapping;
 
 use App\Modules\DataSources\Models\DataSource;
 use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Models\ImportParsePublication;
 use App\Modules\Ingestion\Parsing\ParserProfile;
 use App\Modules\Ingestion\Validation\FinancialDates;
 use Illuminate\Validation\ValidationException;
@@ -63,9 +64,9 @@ final readonly class ColumnMapping
         return ['bindings' => $this->bindings, 'settings' => $this->settings];
     }
 
-    public static function structureSignature(ImportBatch $batch): string
+    public static function structureSignature(ImportBatch $batch, ?ImportParsePublication $publication = null): string
     {
-        $publication = $batch->currentPublication();
+        $publication ??= $batch->currentPublication();
         $metadata = $publication->parser_metadata ?? [];
         $header = $publication->header_evidence ?? [];
         $cells = [];

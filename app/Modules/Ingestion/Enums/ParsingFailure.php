@@ -20,7 +20,7 @@ enum ParsingFailure: string
         return match ($this) {
             self::InvalidEncoding => __('The source file contains unsupported text encoding.'),
             self::Malformed => __('The source file contains an invalid structure.'),
-            self::VersionUnavailable => __('The required parser version is unavailable on the worker.'),
+            self::VersionUnavailable => __('reprocessing.unavailable'),
             self::Unsupported => __('The workbook uses an unsupported structure or feature.'),
             self::WorksheetRequired => __('Select an eligible worksheet explicitly.'),
             self::FormulaHeader => __('The selected header contains a formula.'),

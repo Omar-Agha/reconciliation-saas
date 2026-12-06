@@ -8,6 +8,7 @@ use App\Filament\Customer\CustomerAccess;
 use App\Filament\Customer\Ingestion\IngestionDisplay;
 use App\Filament\Customer\Ingestion\MappingInputs;
 use App\Filament\Customer\Resources\ImportBatchResource;
+use App\Filament\Customer\Resources\ImportBatchResource\Pages\Concerns\InteractsWithImportReprocessing;
 use App\Filament\Customer\Transactions\NormalizationActions;
 use App\Models\User;
 use App\Modules\Ingestion\Actions\ConfirmImport;
@@ -18,10 +19,14 @@ use App\Modules\Ingestion\Actions\StartImportParsing;
 use App\Modules\Ingestion\Actions\StartImportValidation;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ImportFileFormat;
+use App\Modules\Ingestion\Mapping\ColumnMapping;
 use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Models\MappingVersion;
 use App\Modules\Ingestion\Parsing\ParseException;
+use App\Modules\Ingestion\Parsing\ParserProfile;
 use App\Modules\Ingestion\Queries\ImportPreviewQuery;
+use App\Modules\Ingestion\Queries\ImportPublicationQuery;
+use App\Modules\Ingestion\Queries\ImportReprocessingQuery;
 use App\Modules\Ingestion\Queries\ImportValidationQuery;
 use App\Modules\Ingestion\Queries\MappingTemplateQuery;
 use App\Modules\Ingestion\Storage\EvidenceException;
@@ -41,9 +46,16 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
-/** @phpstan-import-type MappedSample from ImportPreviewQuery */
+/**
+ * @phpstan-import-type MappedSample from ImportPreviewQuery
+ *
+ * @property-read bool $canManageReprocessing
+ * @property-read bool $canStartReprocessing
+ */
 final class ViewImport extends ViewRecord
 {
+    use InteractsWithImportReprocessing;
+
     protected static string $resource = ImportBatchResource::class;
 
     protected string $view = 'filament.customer.ingestion.import';
@@ -61,6 +73,10 @@ final class ViewImport extends ViewRecord
     #[Url(as: 'source')]
     public bool $showSource = false;
 
+    #[Locked]
+    #[Url(as: 'publication')]
+    public ?int $previewPublication = null;
+
     protected function getHeaderActions(): array
     {
         $batch = $this->batch();
@@ -70,6 +86,7 @@ final class ViewImport extends ViewRecord
             $this->mappingAction(),
             $this->savedMappingAction(),
             $this->confirmationAction(),
+            ...$this->reprocessingActions(),
             Action::make('uploadCorrectedFile')->label(__('ingestion.corrected_upload'))->icon(Heroicon::OutlinedArrowUpTray)
                 ->color('gray')->authorize(fn (): bool => ImportBatchResource::canCreate())
                 ->visible(fn (): bool => $batch->acceptsCorrectedUpload() && $batch->dataSource?->isActive() === true)
@@ -81,14 +98,14 @@ final class ViewImport extends ViewRecord
                 )),
             ] : []),
             Action::make('retry')->label(__('Retry'))->authorize(fn (): bool => ImportBatchResource::can('retry', $batch))
-                ->visible(fn (): bool => $batch->status->canRetry() && $batch->dataSource?->isActive() === true)->requiresConfirmation()
+                ->visible(fn (): bool => $batch->reprocess_request_id === null && $batch->status->canRetry() && $batch->dataSource?->isActive() === true)->requiresConfirmation()
                 ->action(fn (Action $action) => $this->lifecycle($action, true)),
             Action::make('reset')->label(fn (): string => $batch->published_revision === null ? __('Change parser setup') : __('Return to mapping'))
                 ->authorize(fn (): bool => ImportBatchResource::can('retry', $batch))
-                ->visible(fn (): bool => $batch->status->canRetry() && $batch->parser_version !== null && $batch->dataSource?->isActive() === true)
+                ->visible(fn (): bool => $batch->reprocess_request_id === null && $batch->status->canRetry() && $batch->parser_version !== null && $batch->dataSource?->isActive() === true)
                 ->requiresConfirmation()->action(fn (Action $action) => $this->lifecycle($action, true, true)),
             Action::make('cancel')->label(__('Cancel import'))->color('danger')->authorize(fn (): bool => ImportBatchResource::can('cancel', $batch))
-                ->visible(fn (): bool => $batch->status->canCancel())->requiresConfirmation()
+                ->visible(fn (): bool => $batch->reprocess_request_id === null && $batch->status->canCancel())->requiresConfirmation()
                 ->modalDescription(__('The original file and completed evidence remain in the import history.'))
                 ->action(fn (Action $action) => $this->lifecycle($action, false)),
             Action::make('original')->label(__('Download original'))->color('gray')->icon(Heroicon::OutlinedArrowDownTray)
@@ -104,25 +121,38 @@ final class ViewImport extends ViewRecord
         $publication = $batch->currentPublication();
         $parserMetadata = $publication?->metadata() ?? [];
         $parserConfig = $publication->parser_config ?? $batch->parser_config;
-        $rows = $raw && $batch->published_revision !== null && $this->showSource
-            ? app(CustomerAccess::class)->run(fn (User $actor) => app(ImportPreviewQuery::class)->source($actor, $batch->id))
-            : null;
+        [$publications, $previous, $preview, $rows] = app(CustomerAccess::class)->run(function (User $actor) use ($batch, $publication, $raw): array {
+            $query = app(ImportPublicationQuery::class);
+            $publications = $publication === null ? null : $query->history($actor, $batch);
+            $previous = $publication?->parser_version === ParserProfile::FINANCIAL_BLANK_VERSION ? $query->previous($actor, $batch) : null;
+            $preview = $this->previewPublication === null ? $publication : $query->evidence($actor, $batch, $this->previewPublication);
+            $rows = $preview !== null && $raw && ($this->showSource || $this->previewPublication !== null)
+                ? $query->rows($actor, $batch, $preview) : null;
+
+            return [$publications, $previous, $preview, $rows];
+        });
+        $reprocessing = app(ImportReprocessingQuery::class)->forScopedBatch($batch);
+        $layoutChanged = $previous !== null && ColumnMapping::structureSignature($batch, $previous) !== ColumnMapping::structureSignature($batch, $publication);
+        $previewMetadata = $preview?->metadata() ?? [];
         $history = $batch->published_revision === null ? null : app(CustomerAccess::class)->run(
             fn (User $actor) => app(ImportValidationQuery::class)->history($actor, $batch->id),
         );
 
         $blocking = $batch->currentBlockingValidation() === null ? null : app(CustomerAccess::class)->run(
-            fn (User $actor): ?array => app(ImportValidationQuery::class)->blocking($actor, $batch->id, $rows?->getCollection()->pluck('id')->all() ?? []),
+            fn (User $actor): ?array => app(ImportValidationQuery::class)->blocking($actor, $batch->id, $this->previewPublication === null ? ($rows?->getCollection()->pluck('id')->all() ?? []) : []),
         );
 
         $path = ImportBatchResource::getUrl('view', ['record' => $batch]);
-        $rows?->withPath($path)->appends(['source' => 1])->fragment('source-preview');
+        $rows?->withPath($path)->appends($this->previewPublication === null ? ['source' => 1] : ['publication' => $this->previewPublication])
+            ->fragment('source-preview');
+        $publications?->withPath($path)->fragment('publication-history');
         $history?->withPath($path)->fragment('validation-history');
 
         $admission = $batch->status === ImportBatchStatus::Prepared ? NormalizationActions::admission($batch->id) : null;
         $run = $admission?->executionId === null ? null : NormalizationActions::run($admission->executionId);
 
-        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run', 'blocking', 'parserMetadata', 'parserConfig');
+        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run', 'blocking', 'parserMetadata', 'parserConfig',
+            'publication', 'publications', 'previous', 'preview', 'previewMetadata', 'layoutChanged', 'reprocessing');
     }
 
     private function parseAction(): Action

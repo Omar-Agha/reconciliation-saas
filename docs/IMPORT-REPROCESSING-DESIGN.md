@@ -8,6 +8,8 @@ The approved Phase 3.5.2.1 persistence checkpoint is recorded in [D031](DECISION
 
 The approved execution checkpoint and actual operation are documented in [D032](DECISIONS.md#d032--fenced-parser-v1-to-v2-reprocessing) and the [Phase 3.5.2.2 status](PHASE-3.5.2.2-STATUS.md).
 
+[Phase 3.5.2.3](PHASE-3.5.2.3-STATUS.md) records the customer confirmation, progress, history and recovery integration.
+
 ## Baseline constraints
 
 The import owns an immutable source, uploader, original bytes, byte count and hash. The current schema already partitions source rows by tenant, batch and work revision. However, the only published parsing revision is stored on the batch itself.

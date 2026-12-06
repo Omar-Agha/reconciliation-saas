@@ -265,3 +265,7 @@ Version 1 evidence remains intact. Phase 3.5.2.1 stores each existing parse as a
 The backend accepts explicit reprocessing of a canonical v1 publication from verified Owners and Admins with import permission. The operation retains the original SHA-256, source, parser inputs, validation history, and row positions. Only the v1 to v2 empty-row policy transition is admitted. See the [status contracts, authorization matrix, and deployment sequence](PHASE-3.5.2.2-STATUS.md).
 
 Parsing uses the existing due-work scheduler and job. The previous publication stays readable by its original revision while the replacement is staged. Reprocessing commits the new publication, current pointer and audit together. After a successful replacement or explicit return to mapping, preparation requires fresh validation. The backend offers exact-revision cancellation, retry and return to mapping for retained requests.
+
+## Phase 3.5.2.3 customer workflow
+
+The import detail page shows the parser update option to eligible Owners and Admins. The confirmation pins workflow and publication revisions, uses the registered file and profile, and explains the fresh validation requirement. The progress panel differentiates current evidence and the pending replacement. Publication history is scoped to the batch and pages ten entries at a time. Authorized row previews select the exact publication independently of validation history. See [local activation and Import 49 instructions](PHASE-3.5.2.3-STATUS.md#local-development-activation).

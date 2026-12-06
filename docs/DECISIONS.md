@@ -311,6 +311,14 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Consequences.** Keep new admission disabled until compatible Horizon workers are deployed and identified. A failure or cancellation preserves the base publication and the pinned retry request. A successful promotion retains prior publications, requires fresh validation, and leaves normalization opt-in. The customer workflow and inherited release gates remain separate. See [Phase 3.5.2.2](PHASE-3.5.2.2-STATUS.md).
 
+## D033 · Customer confirmation and publication history
+
+**Status.** Approved for Phase 3.5.2.3 customer integration.
+
+**Decision.** Add confirmed reprocessing and recovery actions to the existing import detail. Use a server-generated request UUID and locked Livewire revision snapshot. Reuse the backend policy and application actions. Keep published and pending evidence distinct in the progress panel and expose exact publication and validation history through their established evidence permissions.
+
+**Consequences.** Keep admission disabled by default and verify compatible workers before local activation. Publication history adds a bounded scoped read. The Phase 3.6 performance and inherited release gates remain open. See [Phase 3.5.2.3](PHASE-3.5.2.3-STATUS.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

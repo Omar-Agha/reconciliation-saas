@@ -19,16 +19,21 @@
         <x-filament::section :heading="__('Import progress')">
             <div role="status" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
                 <x-filament::badge :color="Display::color($batch->status)">{{ Display::status($batch->status) }}</x-filament::badge>
-                @if ($processing)
+                @if ($processing && ! $reprocessing)
                     <strong>{{ $processing['label'] }}</strong>
                     @if ($processing['time']) <span>{{ $processing['timeLabel'] }} · {{ $processing['time'] }}</span> @endif
                 @elseif ($batch->currentValidation?->completed_at)
                     <span>{{ __('Validation completed') }} · {{ $batch->currentValidation->completed_at->format('Y-m-d H:i T') }}</span>
-                @elseif ($batch->published_revision !== null)
+                @elseif ($batch->published_revision !== null && ! $reprocessing && ! $previous)
                     <span>{{ __('Parsing completed') }}</span>
                 @endif
             </div>
-            <p style="margin-top:0.5rem">{{ $guidance }}</p>
+            @if (! $reprocessing)
+                <p style="margin-top:0.5rem">{{ $guidance }}</p>
+            @endif
+            @if ($reprocessing || $previous || $this->canStartReprocessing)
+                @include('filament.customer.ingestion.reprocessing-status')
+            @endif
             @if ($blocking)
                 @include('filament.customer.ingestion.blocking-diagnostics')
             @endif
@@ -38,12 +43,12 @@
                 @endif
                 <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-top:0.75rem">
                     <x-filament::button color="gray" size="sm" wire:click="$refresh">{{ __('Refresh status') }}</x-filament::button>
-                    @if (ImportBatchResource::can('cancel', $batch))<span>{{ __('Use Cancel import to stop this work and retain the file.') }}</span>@endif
+                    @if (! $reprocessing && ImportBatchResource::can('cancel', $batch))<span>{{ __('Use Cancel import to stop this work and retain the file.') }}</span>@endif
                 </div>
-            @elseif ($batch->status === Status::Failed && $batch->dataSource?->isActive() && ImportBatchResource::can('retry', $batch))
+            @elseif (! $reprocessing && $batch->status === Status::Failed && $batch->dataSource?->isActive() && ImportBatchResource::can('retry', $batch))
                 <p style="margin-top:0.5rem">{{ __('Use Retry to resume with the saved configuration when the issue is resolved.') }}</p>
             @endif
-            @if (! $batch->dataSource?->isActive() && in_array($batch->status, [Status::Ready, Status::Uploaded, Status::Failed, Status::Cancelled], true))
+            @if (! $reprocessing && ! $batch->dataSource?->isActive() && in_array($batch->status, [Status::Ready, Status::Uploaded, Status::Failed, Status::Cancelled], true))
                 <p style="margin-top:0.75rem">{{ __('Restore the data source before starting, resuming, or confirming this import.') }}</p>
             @endif
         </x-filament::section>
@@ -99,9 +104,20 @@
                         {{ __('Show source rows') }}
                     </x-filament::button>
                 @else
-                    @include('filament.customer.ingestion.source-rows')
+                    @if ($preview !== null)
+                        <p>{{ __('reprocessing.previewing', ['revision' => $preview->parsing_revision]) }}
+                            @if ($this->previewPublication !== null && $preview->parsing_revision !== $batch->published_revision)
+                                <x-filament::link :href="ImportBatchResource::getUrl('view', ['record' => $batch, 'source' => 1]).'#source-preview'">{{ __('reprocessing.return_current') }}</x-filament::link>
+                            @endif
+                        </p>
+                    @endif
+                    @include('filament.customer.ingestion.source-rows', ['parserMetadata' => $previewMetadata, 'blocking' => $this->previewPublication === null ? $blocking : null])
                 @endif
             </x-filament::section>
+        @endif
+
+        @if ($publications !== null && $publications->isNotEmpty())
+            @include('filament.customer.ingestion.publication-history')
         @endif
 
         <x-filament::section id="validation-history" :heading="__('Validation history')">

@@ -56,8 +56,7 @@ final readonly class ManageImportReprocessing
                 || $batch->processing_revision !== $workflowRevision || $publication?->parser_version !== ParserProfile::LEGACY_VERSION) {
                 $this->stale();
             }
-            if (! config('ingestion.reprocessing.enabled') || ! $source->isActive() || $batch->confirmed_at !== null
-                || ! $this->eligible($batch) || $batch->validations()->where('status', ValidationStatus::Pending->value)->exists()) {
+            if (! $this->canStart($batch, $source)) {
                 throw ValidationException::withMessages(['batch' => __('This import is unavailable for reprocessing.')]);
             }
 
@@ -140,6 +139,20 @@ final readonly class ManageImportReprocessing
         });
     }
 
+    /** Visibility check for a scoped batch. The write action also verifies the publication and locked revisions. */
+    public function canStart(ImportBatch $batch, DataSource $source): bool
+    {
+        return config('ingestion.reprocessing.enabled') && $source->isActive() && $batch->confirmed_at === null
+            && $batch->reprocess_request_id === null && $batch->published_revision !== null && $batch->parser_version === ParserProfile::LEGACY_VERSION
+            && $this->eligible($batch) && ! $batch->validations()->where('status', ValidationStatus::Pending->value)->exists();
+    }
+
+    public static function allowsRole(OrganizationRole $role): bool
+    {
+        return in_array($role, [OrganizationRole::Owner, OrganizationRole::Admin], true)
+            && $role->allows(OrganizationPermission::ImportFinancialRecords);
+    }
+
     private function eligible(ImportBatch $batch): bool
     {
         if ($batch->status === ImportBatchStatus::AwaitingMapping) {
@@ -166,7 +179,7 @@ final readonly class ManageImportReprocessing
         return $this->access->mutate($actor, OrganizationPermission::ImportFinancialRecords, function (Organization $organization, OrganizationMembership $member) use (
             $actor, $sourceId, $batchId, $operation,
         ): ImportBatch {
-            if (! in_array($member->role, [OrganizationRole::Owner, OrganizationRole::Admin], true)
+            if (! self::allowsRole($member->role)
                 || ! User::query()->sharedLock()->findOrFail($actor->id)->hasVerifiedEmail()) {
                 throw new AuthorizationException;
             }
