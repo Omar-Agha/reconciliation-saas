@@ -46,7 +46,9 @@ These are the existing [Transactions development expectations](TRANSACTIONS.md#d
 | Final publication within 1 second | 52 ms row-only and 124 ms stable initial | Met for those runs |
 | PHP allocator at or below 96 MiB | 52.5 MiB for both narrow 99,999-row runs and 60.5 MiB for both wide fixtures | Met for those runs |
 | Worker RSS at or below 192 MiB | At most 99.42 MiB sampled across the narrow and wide serial fixtures | Met in the observed samples |
-| Replacement claim within 180 seconds | Two live no-progress crashes required 218.270 and 217.800 seconds | **Failed** |
+| Replacement claim within 180 seconds | The minute cadence produced 218.270 and 217.800 seconds. The Phase 3.6.1 ten-second cadence reached at most 170.127 seconds with the scheduler functioning. | Failed at Phase 3.6. Met in the Phase 3.6.1 live follow-up under the stated availability assumptions. |
+
+Phase 3.6.1 reports individual timing traces, a 15-second comparison, the host suspend interval, dispatcher overhead and separate normalization and shared-queue comparisons. [Recovery and performance follow-up](PHASE-3.6.1-RECOVERY.md)
 
 ## Dominant write cost
 
@@ -143,7 +145,7 @@ PostgreSQL state was inspected from an independent connection during worker stop
 | Worker stopped after publication, before acknowledgement | 23 visible outcomes and one audit | No replacement claim required | Published 1.290 s before termination. Final counts held. |
 | Admission while Redis stopped, then Redis restart | Pending, zero outcomes | Not separately timed | 130.234 s after restoration, which was within one second of admission |
 
-Two no-progress cases miss the 180-second replacement-claim target. The scheduler first notices an expired claim, records the 15-second backoff, then waits for the next minute tick to find it due. Committed-progress cases avoided the no-progress backoff and finished within the target in this drill. Alternative wake-up or backoff scheduling behavior requires an explicit design decision before changing the approved operational contract.
+Two no-progress cases missed the 180-second replacement-claim target. The scheduler first noticed an expired claim, recorded the 15-second backoff, then waited for the next minute tick to find it due. Committed-progress cases avoided the no-progress backoff and finished within the target in this drill. Phase 3.6.1 repeated both vulnerable boundaries and the later 30-second backoff with the new cadence. [Ten-second sweep results](PHASE-3.6.1-RECOVERY.md#recovery-results)
 
 ## Populated migration rehearsal
 

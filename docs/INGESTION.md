@@ -94,6 +94,8 @@ A killed worker can leave invisible staged diagnostics until an expired claim is
 
 Dispatch after commit. A bounded scheduled recovery query can requeue unfinished operations with missing or expired claims, including work saved just before Redis was unavailable. The three recovery sweeps run once a minute and use a three-minute Redis scheduler mutex. After a hard scheduler termination, expiry of that mutex and the PostgreSQL reservation make due work eligible again. Two sweeps overlapping after the mutex expires still arbitrate each reservation in PostgreSQL. Redelivery uses database fencing. Keep the job timeout below the supervisor timeout and Redis `retry_after`, and budget for the database lease separately. See [operating procedures](PHASE-2.6-REVIEW.md#operating-procedures).
 
+Transactions normalization uses a separate ten-second sweep through the same scheduler process. Its lease, backoff and reservation rules are documented in the [normalization recovery record](PHASE-3.6.1-RECOVERY.md).
+
 ## Phase 2.2 storage consistency
 
 1. Establish membership and import permission and find an active source in the tenant. Validate the server-side byte count and coarse file structure before writing. CSV intake checks server-derived MIME and a fixed-size sample. XLSX intake checks the ZIP directory for required workbook parts and rejects obvious macro or encryption indicators. Phase 2.3 owns complete UTF-8 verification, record counts, decompression budgets, workbook relationships, formula handling, and structural validation.

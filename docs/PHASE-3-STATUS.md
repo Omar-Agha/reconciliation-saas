@@ -8,7 +8,11 @@ Phase 3.0 was approved at `99f031c`, Phase 3.1 at `d66b8ed` and Phase 3.2 at `40
 
 ## Phase 3.6 audit
 
-The customer approved the Phase 3.5.2.3 checkpoint `01d5e7f` to begin the final audit. Follow the [Phase 3.6 status](PHASE-3.6-STATUS.md) for verified units and blockers. The minute-scheduler recovery target remains open after two live no-progress crashes required approximately 218 seconds to obtain replacement claims.
+The customer approved the Phase 3.5.2.3 checkpoint `01d5e7f` to begin the final audit. Two live no-progress crashes required approximately 218 seconds to obtain replacement claims on the minute scheduler. [Phase 3.6 status](PHASE-3.6-STATUS.md)
+
+## Phase 3.6.1 recovery and closure review
+
+The customer approved the Phase 3.6 evidence at `9e546e1` and authorized the recovery scheduling follow-up. At the ten-second cadence, the maximum observed replacement claim was 170.127 seconds with continuous scheduler operation. The result includes a second no-progress retry and unchanged 30-second backoff. The full and 128 MiB bounded PostgreSQL regressions each passed 362 tests and 2,973 assertions. Phase 3 is recommended for architectural closure for development, subject to approval. Commercial release gates and the Phase 4 design decisions remain open. [Recovery record](PHASE-3.6.1-RECOVERY.md) · [Verification status](PHASE-3.6.1-STATUS.md)
 
 ## Phase 3.5.1 ingestion and customer UX
 

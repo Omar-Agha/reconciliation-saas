@@ -29,6 +29,8 @@ php artisan schedule:work
 
 Alternatively, run `npm run build` to serve the compiled public frontend without a Vite process. Composer publishes the Filament assets. If Composer scripts were skipped, run `php artisan filament:assets` before browsing the panels.
 
+Keep `schedule:work` running alongside Horizon. Laravel runs normalization recovery every ten seconds inside each minute and the ingestion dispatchers on their existing minute schedule. See the [scheduler operating procedure](docs/PHASE-3.6.1-RECOVERY.md#operations).
+
 | Surface | Local address |
 | --- | --- |
 | Public home | [http://127.0.0.1:8000](http://127.0.0.1:8000) |

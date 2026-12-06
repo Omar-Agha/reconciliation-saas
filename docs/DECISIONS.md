@@ -327,6 +327,10 @@ The 32-row probe attributed most client SQL time to repeated locks and claim/evi
 
 Transactions supplies a member-authorized internal `PublishedInputs` contract. Capture the maximum published sequence of each selected source in a single PostgreSQL snapshot. Apply both the creation cutoff and the source-specific observation cutoff to historical projections. Check current published holds separately when evaluating a captured transaction's present eligibility. Run authority, persistence and decision-time locking require Phase 4 approval. See [the input boundary](PHASE-4-INTEGRATION-BOUNDARY.md).
 
+## D036 · Run normalization recovery every ten seconds
+
+Use Laravel's sub-minute background scheduler for the existing normalization dispatcher. A 15-second sweep leaves zero nominal headroom after the 120-second lease, two scheduler alignment waits and the 30-second backoff. Ten seconds leaves ten seconds for ordinary scheduling, broker and claim overhead in that timing model. Keep the 100-head cap and PostgreSQL arbitration. Apply the existing local database deadlines to the initial due scan so a blocked scan fails and later sweeps can run. Keep the claim, reservation, failure budget and publication contracts. See the [recovery and operations evidence](PHASE-3.6.1-RECOVERY.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
