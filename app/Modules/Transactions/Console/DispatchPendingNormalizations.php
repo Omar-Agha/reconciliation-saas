@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Transactions\Console;
 
+use App\Modules\Transactions\Normalization\NormalizationAuthority;
 use App\Modules\Transactions\Normalization\NormalizationLifecycle;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -15,12 +16,13 @@ final class DispatchPendingNormalizations extends Command
 
     protected $description = 'Recover expired normalization claims and dispatch due source heads';
 
-    public function handle(NormalizationLifecycle $lifecycle): int
+    public function handle(NormalizationLifecycle $lifecycle, NormalizationAuthority $authority): int
     {
         try {
-            $candidates = $lifecycle->due()->orderBy('next_dispatch_at')->orderBy('id')
-                ->limit(100)->get(['organization_id', 'id', 'work_revision']);
+            $candidates = $authority->transaction(fn () => $lifecycle->due()->orderBy('next_dispatch_at')->orderBy('id')
+                ->limit(100)->get(['organization_id', 'id', 'work_revision']));
         } catch (Throwable) {
+            Log::warning('normalization.recovery_scan_unavailable');
             $this->error('Could not read due normalization work.');
 
             return self::FAILURE;

@@ -14,6 +14,8 @@ use App\Modules\Transactions\Normalization\NormalizationClaimLost;
 use App\Modules\Transactions\Normalization\NormalizationLifecycle;
 use App\Modules\Transactions\Normalization\NormalizationStorageException;
 use App\Modules\Transactions\Queries\PublishedTransactions;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
@@ -51,6 +53,46 @@ function normalizationProcessResult(Process $process): mixed
 
     return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
 }
+
+it('schedules independent normalization sweeps with room for both retry backoffs', function (): void {
+    $this->artisan('schedule:list')->assertSuccessful();
+
+    $events = collect(app(Schedule::class)->events());
+    $normalization = $events->sole(fn (Event $event): bool => str_contains($event->command ?? '', 'transactions:normalize-pending'));
+    $ingestion = $events->filter(fn (Event $event): bool => str_contains($event->command ?? '', 'ingestion:')
+        && str_contains($event->command ?? '', '-pending'));
+
+    expect($normalization->repeatSeconds)->toBe(10)
+        ->and($normalization->runInBackground)->toBeTrue()
+        ->and($normalization->withoutOverlapping)->toBeFalse()
+        ->and($ingestion)->toHaveCount(3)
+        ->and($ingestion->pluck('repeatSeconds')->all())->toBe([null, null, null]);
+});
+
+it('bounds a blocked due scan and can dispatch on the next sweep', function (): void {
+    $fixture = PersistenceFixture::create(false);
+    $request = Execution::start($fixture->prepare('blocked-scan', stable: false), $fixture->actor);
+    Execution::makeDue($request->id);
+    $deadline = Execution::execution($request->id)->next_dispatch_at;
+
+    config(['database.connections.normalization_scan_lock' => config('database.connections.pgsql')]);
+    $lock = DB::connection('normalization_scan_lock');
+    $lock->beginTransaction();
+    try {
+        $lock->statement('LOCK TABLE normalization_executions IN ACCESS EXCLUSIVE MODE');
+        $this->artisan('transactions:normalize-pending')->expectsOutput('Could not read due normalization work.')->assertFailed();
+    } finally {
+        $lock->rollBack();
+        DB::purge('normalization_scan_lock');
+    }
+
+    expect(Execution::execution($request->id)->next_dispatch_at)->toEqual($deadline);
+    Bus::assertDispatchedTimes(NormalizePreparedImport::class, 1);
+    $this->artisan('transactions:normalize-pending')->assertSuccessful();
+    $this->artisan('transactions:normalize-pending')->assertSuccessful();
+    expect(Execution::execution($request->id)->next_dispatch_at->greaterThan($deadline))->toBeTrue();
+    Bus::assertDispatchedTimes(NormalizePreparedImport::class, 2);
+});
 
 it('serializes competing admissions under real tenant locks while another tenant admits', function (): void {
     $fixture = PersistenceFixture::create(false);
