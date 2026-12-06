@@ -25,7 +25,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 3 — Financial transaction domain and normalization
 
-**Status — Phase 3.5.2 accepted for development and Phase 3.6 under audit.** The financial correctness, integration and performance audit records verified results and open acceptance criteria. Phase 4 requires separate architectural approval. See [Transactions design](TRANSACTIONS.md) and [Phase 3.6 audit](PHASE-3.6-REVIEW.md).
+**Status — Architecturally approved and closed for continued development** at `9678344ed3f6bd96094d10ce5a2789074febee6c`. Commercial gates remain open. See [Transactions design](TRANSACTIONS.md), [Phase 3.6 audit](PHASE-3.6-REVIEW.md) and [Phase 3.6.1 recovery](PHASE-3.6.1-RECOVERY.md).
 
 - Prepared input normalizes into exact monetary amounts with explicit currency, date and source identity, and a traceable link to the original row and confirmed validation. CSV and Excel fixtures cover multiple currency precisions, invalid precision, invalid dates, and range boundaries.
 - Normalization outcome totals, overlapping observations, conflicts and rejections are visible to authorized users. Retrying normalization cannot duplicate outcomes or transactions, and independently valid rows with identical economic fields are handled using the approved source identity policy.
@@ -33,6 +33,8 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 - The 99,999-row Prepared envelope processes with bounded memory. Demonstrate PostgreSQL publication and audit atomicity, crash and broker-loss recovery, historical version compatibility and safe concurrent normalization, then verify the bounded eligibility read boundary for Phase 4.
 
 ## Phase 4 — Reconciliation domain and matching engine
+
+**Status — Phase 4.0 design for architectural review.** Implementation requires separate approval. See the [Phase 4 design](RECONCILIATION.md), [approval register](RECONCILIATION-DESIGN-DECISIONS.md) and [detailed implementation checkpoints](PHASE-4-ROADMAP.md).
 
 - An authorized member can configure supported matching conditions and execute a run over two selected data sources in the same organization. Each run preserves its input scope, rule configuration, and engine version or equivalent execution identity.
 - The initial rule uses equality on the configured normalized reference and exact amounts in the same currency, with explicitly mapped transaction directions. The engine confirms only eligible, unambiguous one-to-one candidates. Tests cover ambiguous, unmatched, cross-currency, direction, and overlapping candidate cases. Results explain the applicable rule and outcome.

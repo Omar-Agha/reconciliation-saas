@@ -58,6 +58,8 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Status** — Atomic allocations, auditable decisions, explainable runs, and explicit currency comparison required. MVP matching scope and persistence design proposed.
 
+Phase 4.0 refines the open decisions in [D037](#d037--phase-40-reconciliation-architecture).
+
 **Decision** — Start with deterministic full one-to-one exact matching of eligible same-currency records, using configured normalized reference equality and source direction conventions. Leave contested candidates for review. Require evidence, authorization, and a reason for manual financial decisions. Confirm and reverse matches transactionally with stable locking order, available-amount checks, and audit records. Preserve prior decisions when reversing. Retain the rule version and input and outcome evidence needed to reconstruct each run.
 
 **Rationale** — Deterministic rules make confirmed results easier to inspect. Transactional allocation changes keep concurrent runs and manual operations from claiming the same amount. Historical evidence allows operators to explain outcomes after rules or available balances change.
@@ -331,6 +333,16 @@ Transactions supplies a member-authorized internal `PublishedInputs` contract. C
 
 Use Laravel's sub-minute background scheduler for the existing normalization dispatcher. A 15-second sweep leaves zero nominal headroom after the 120-second lease, two scheduler alignment waits and the 30-second backoff. Ten seconds leaves ten seconds for ordinary scheduling, broker and claim overhead in that timing model. Keep the 100-head cap and PostgreSQL arbitration. Apply the existing local database deadlines to the initial due scan so a blocked scan fails and later sweeps can run. Keep the claim, reservation, failure budget and publication contracts. See the [recovery and operations evidence](PHASE-3.6.1-RECOVERY.md).
 
+## D037 · Phase 4.0 reconciliation architecture
+
+**Status** — Proposed. Phase 3 is approved for continued development at `9678344ed3f6bd96094d10ce5a2789074febee6c`. Phase 4 implementation and changes to Transactions interfaces require separate approval.
+
+**Decision for review** — Use bounded exact one-to-one matching of published eligible records with reciprocal uniqueness, a pinned input and allocation revision, and organization-and-purpose full-consumption claims. Stage all candidate decisions before authoritative application. Keep each decision, claims and audit atomic, and publish the completed run report separately. Coordinate live eligibility with existing source-publication locks. Preserve historical matches and expose later published holds for review.
+
+**Rationale** — One payment can document an order collection and separately appear in a bank settlement. Purpose ownership permits that relationship while preventing duplicate consumption for either purpose. Bounded reciprocal search avoids resolving contested evidence by traversal order. Short decision transactions preserve the source publication boundary and allow safe resumption.
+
+See the [design decision register](RECONCILIATION-DESIGN-DECISIONS.md) for alternatives, approvals, scope deferrals and risks.
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |
@@ -340,7 +352,7 @@ Use Laravel's sub-minute background scheduler for the existing normalization dis
 | Phase 3.6 and operational readiness | Define formal remediation for an unrecoverable source head. | Determines recovery and whether a blocked source needs a later explicitly authorized release path. |
 | Commercial release | Establish authoritative historical currency coverage targeting 2000-01-01 where available. | Earlier dated evidence remains unsupported in edition 1. |
 | Phase 5 | Confirm financial correction authority. | Phase 3.5 approves customer read disclosure. Correction and adjudication authority remain open. See [Phase 3 approval gates](TRANSACTIONS.md#13-approval-decisions-and-retained-deferrals). |
-| Phase 4 | What run scope, reference normalization, input evidence, and overlap policy are needed to reproduce results? Can a run resume after committing individual decisions, or must the entire run commit as a unit? | Determines candidate boundaries, recovery and concurrency semantics, storage cost, and reproducibility. |
+| Phase 4 | Approve the proposed scope, financial policy, concurrency, authority and visibility choices in D037. | Determines candidate boundaries, ownership, recovery semantics, storage cost, and reproducibility. |
 | Phase 5 | Who can confirm or reverse a manual match, and which actions require a second approver? | Determines permissions, state changes, and audit detail. |
 | Phases 6–9 | Which fields can operational staff view, and is time-bound support access to tenant data ever required? | Affects privacy boundaries, audit obligations, and incident handling. |
 | Phase 8 | What counts toward a usage limit, when do periods reset, and how do plan changes affect queued work? | Determines quota enforcement and retry-safe metering. |

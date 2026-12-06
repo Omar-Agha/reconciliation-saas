@@ -21,12 +21,13 @@
 | **Normalized transaction** | A typed canonical financial record derived from source evidence, with a stable internal identity and creation provenance. |
 | **Transaction observation** | Proposed Phase 3 record of one published source row's normalization outcome. New observations can add evidence for an existing transaction. |
 | **Normalization version** | A pinned version of the Phase 3 conversion, identity and outcome rules, with a separately pinned currency catalog edition. |
-| **Reconciliation rule version** | An immutable set of matching conditions, strategy priorities, and confirmation criteria. |
-| **Reconciliation run** | An execution of a rule snapshot against a defined scope of eligible transactions in selected sources. |
-| **Candidate** | A transaction or bounded group that satisfies selection criteria and is eligible for strategy evaluation. |
-| **Match group** | A proposed or confirmed relationship between transactions across sources, with its supporting evidence and decision history. |
-| **Allocation** | The exact portion of one transaction associated with a confirmed match group. A proposal may carry intended amounts before confirmation. |
-| **Residual amount** | The remaining reconcilable magnitude on a transaction after its active confirmed allocations. |
+| **Reconciliation configuration and version** | A customer configuration identifies an oriented source pair and financial purpose. An immutable version captures its typed matching conditions and ordered strategies. |
+| **Reconciliation run** | A versioned execution against a captured scope of published transactions. Its inputs include excluded records needed to explain results. |
+| **Matching candidate** | A transaction or bounded group that satisfies selection criteria for strategy evaluation. |
+| **Matching proposal** | A staged relationship supported by the captured input and its ambiguity proof. |
+| **Accepted match** | An authoritative financial reconciliation decision with exact participants and durable evidence. |
+| **Allocation** | The exact consumed amount of one participant in an accepted match. Phase 4.0 proposes a full-consumption claim. |
+| **Remaining allocatable amount** | Available magnitude in the reconciliation purpose after active claims, subject to evidence eligibility. |
 | **Exception** | An investigation record for an unmatched, ambiguous, partially matched, or inconsistent outcome. Its resolution records what happened and refers back to the evidence. |
 | **Reconciliation reversal** | An authorized decision that undoes a previous confirmation and releases its allocations while retaining the original decision. A refund or reversal reported by a source is a financial record with its own provenance. |
 
@@ -42,10 +43,10 @@ These entities and relationships guide phase planning. Their schema, naming, and
 | `ImportRow` | Implemented immutable evidence record with tenant-qualified batch and stable source position. Ordered typed cells preserve original text, XLSX stored numeric lexemes, and sparse positions. Only a complete parse publishes rows. The validation revision links to that published parse. |
 | `MappingTemplate` and `MappingVersion` | Implemented source-specific reusable templates with immutable versions and an exact structure signature. An archived template preserves every published version. |
 | `ImportValidation` and `ImportValidationError` | A revision pins one published row set, a saved version or inline mapping, resolved settings and evaluator version. Completed counts and safe diagnostics are immutable. A Prepared batch identifies its successful confirmation revision and actor. |
-| `FinancialTransaction` and `Money` (proposed) | Transactions owns immutable primary magnitude, direction, currency and scale, civil date, source and optional trusted external key. Exact `Money` represents a signed minor-unit count inside the domain. |
-| `TransactionObservation` and `NormalizationExecution` (proposed) | An execution pins the Prepared evidence, normalization version and catalog edition. Each immutable observation links the published row, execution and any canonical transaction, with its outcome and any accepted optional facts. |
-| `RuleVersion` and `ReconciliationRun` | Reconciliation owns immutable rule versions and runs tied to an organization, source selection, captured inputs, and execution outcomes. |
-| `MatchGroup`, `Allocation`, and `ReconciliationDecision` | Reconciliation owns proposed relationships, confirmed portions of participating records, and confirmation, rejection, or reversal history. |
+| `FinancialTransaction` and `Money` | Transactions owns immutable primary magnitude, direction, currency and scale, civil date, source and optional trusted external key. Exact `Money` represents a signed minor-unit count inside the domain. |
+| `TransactionObservation` and `NormalizationExecution` | An execution pins the Prepared evidence, normalization version and catalog edition. Each immutable observation links the published row, execution and any canonical transaction, with its outcome and any accepted optional facts. |
+| Configuration version and run (Phase 4 proposal) | Reconciliation owns typed configuration versions and runs tied to an organization, purpose, oriented source pair, captured inputs and execution outcomes. |
+| Accepted match and participants (Phase 4 proposal) | Reconciliation owns authoritative decisions and their full-consumption claims, keeping future reversal provenance and proposals distinct. |
 | `ExceptionCase` and `InvestigationNote` | Exceptions owns investigation status, classifications, resolution reasons, and notes linked to the relevant transactions, proposed matches, or runs. |
 | `AuditEvent` | Audit records the organization, actor, action, affected identifiers, time, and reason where applicable. Access and retention follow the sensitivity of the underlying records. |
 
@@ -65,15 +66,17 @@ These entities and relationships guide phase planning. Their schema, naming, and
 
 ### Matching and historical evidence
 
+The [Phase 4.0 design](RECONCILIATION.md) proposes the rules below and the detailed purpose, publication and evidence policies. The [approval register](RECONCILIATION-DESIGN-DECISIONS.md) tracks which choices still require sign-off.
+
 - Start with one-to-one matching on an exact mapped reference and normalized amount magnitude in the same currency, with explicit direction compatibility. Require a unique eligible counterpart for each side in the strategy’s input set and enough available capacity to allocate both amounts in full. Record the strategy and conditions that justified confirmation. Route missing references or competing candidates to review as appropriate for the rule.
 - Select candidates within captured organization, source, currency, and eligibility boundaries. Evaluate strategies in their captured order and use a stable evaluation order. Record ambiguity or candidate-search limits explicitly when a rule cannot establish a unique result. Later grouped strategies need explicit size and search limits.
-- Capture the rule version and effective settings, strategy implementation version, source scope, and immutable input references with captured eligibility and available amounts. Preserve confirmations, candidates or candidate evidence needed to explain outcomes, and conflicts discovered at commit time. A historical evaluation uses the original captured conditions. A new execution uses its own run identity and captures current state.
+- Capture configuration and evaluator versions, both source publication cutoffs and the allocation revision of the selected purpose. Preserve accepted decisions, bounded candidate evidence and any conflict found at Apply. A historical evaluation replays the captured decision inputs. A new execution captures current state.
 - A match proposal records the intended allocations and its evidence. Confirmation checks the current state and commits the financial change. An authorized manual confirmation can resolve a missing or ambiguous reference for an otherwise eligible full one-to-one match with exact same-currency amounts and compatible directions. Manual confirmation and reversal record the actor and reason. Exception resolution records investigation and disposition. It changes allocations only through the corresponding reconciliation operation.
 
 ### Atomic confirmation and reversal
 
-- Use one database transaction per confirmation or reversal. Lock participating transaction rows in a consistent order, recheck tenant, source, currency, direction, current decision state, and remaining capacity, then commit allocations, the decision, and its audit event together. Every allocation-changing path must observe the same locking protocol. A conflict re-enters evaluation or review with its reason recorded.
-- Use tenant-aware foreign keys and uniqueness constraints to enforce relationship integrity and operation idempotency. Validate the sum of active allocations under locks because capacity spans multiple rows. The MVP's full one-to-one confirmation can reserve each transaction once. Future partial confirmation may reuse a transaction only within remaining capacity.
+- Commit each decision and its audit with its allocations in a single transaction. The Phase 4.0 design proposes locking both scoped sources in stable order, rechecking current published holds, and enforcing available capacity under a purpose lock. Live failures remain visible as outcomes of the attempted proposal. See the [proposed concurrency protocol](RECONCILIATION.md#9-commit-time-concurrency-protocol).
+- Use tenant-aware foreign keys and uniqueness constraints to enforce relationship integrity and idempotency. The proposed initial confirmation consumes each positive transaction in full and permits a single active claim in a purpose. A future partial model would need a transactional sum ceiling and an approved residual policy.
 - Use a durable operation key so a retried confirmation, import, or run can resume incomplete work or return its recorded outcome. A reversal preserves the original allocations and decision, records the reversal once, and restores capacity in the same transaction. Expose reversal history in subsequent review and reporting.
 
 ## Open design questions
