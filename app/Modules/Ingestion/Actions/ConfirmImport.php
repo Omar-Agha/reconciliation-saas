@@ -40,8 +40,9 @@ final readonly class ConfirmImport
                 throw ValidationException::withMessages(['batch' => __('Only a ready import from an active source may be prepared.')]);
             }
 
+            $publication = $batch->currentPublication();
             $validation = $batch->validations()->findOrFail($validationId);
-            if ($validation->status !== ValidationStatus::Passed || $validation->parsing_revision !== $batch->published_revision
+            if ($publication === null || $validation->status !== ValidationStatus::Passed || $validation->parsing_revision !== $publication->parsing_revision
                 || $validation->revision !== $batch->processing_revision || ($validation->summary['blocking_errors'] ?? null) !== 0
                 || ($validation->summary['valid'] ?? 0) < 1) {
                 throw ValidationException::withMessages(['validation' => __('The current validation must have data rows and zero blocking errors.')]);

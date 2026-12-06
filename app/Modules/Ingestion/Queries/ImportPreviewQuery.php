@@ -21,14 +21,21 @@ final readonly class ImportPreviewQuery
     public function __construct(private ImportBatchQuery $batches, private FinancialEvaluators $evaluators) {}
 
     /** @return Paginator<int,ImportRow> */
-    public function source(User $actor, int $batchId): Paginator
+    public function source(User $actor, int $batchId, ?int $validationId = null, ?int $position = null): Paginator
     {
         $batch = $this->batches->forActor($actor)->findOrFail($batchId);
         Gate::forUser($actor)->authorize('download', $batch);
-        abort_if($batch->published_revision === null, 404);
+        $publication = $validationId === null
+            ? $batch->currentPublication()
+            : $batch->validations()->findOrFail($validationId)->publication();
+        abort_if($publication === null, 404);
 
-        return ImportRow::query()->published($batch->organization_id, $batch->id)
-            ->orderBy('source_position')->simplePaginate(10, pageName: 'rows');
+        $rows = $publication->rows();
+        if ($position !== null) {
+            $rows->where('source_position', $position);
+        }
+
+        return $rows->orderBy('source_position')->simplePaginate(10, pageName: 'rows');
     }
 
     /** @return MappedSample */
@@ -37,12 +44,13 @@ final readonly class ImportPreviewQuery
         $batch = $this->batches->forActor($actor)->findOrFail($batchId);
         Gate::forUser($actor)->authorize('download', $batch);
         Gate::forUser($actor)->authorize('validateImport', $batch);
-        abort_if($batch->published_revision === null, 404);
+        $publication = $batch->currentPublication();
+        abort_if($publication === null, 404);
         $mapping = ColumnMapping::make($configuration, $batch);
         $settings = $mapping->effectiveSettings($batch->dataSource()->firstOrFail(), $batch, []);
         $evaluator = $this->evaluators->resolve($this->evaluators->currentVersion(), $mapping->bindings, $settings);
 
-        $rows = ImportRow::query()->published($batch->organization_id, $batch->id)->orderBy('source_position')->limit(5)->get()
+        $rows = $publication->rows()->orderBy('source_position')->limit(5)->get()
             ->map(static function (ImportRow $row) use ($evaluator, $mapping): array {
                 $missing = array_keys(array_diff($mapping->bindings, array_column($row->cells, 'column')));
 

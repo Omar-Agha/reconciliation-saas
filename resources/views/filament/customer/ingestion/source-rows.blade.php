@@ -1,7 +1,7 @@
 @php
     use App\Filament\Customer\Resources\ImportBatchResource;
-    $headers = array_column($batch->parser_metadata['header']['cells'] ?? [], 'value', 'column');
-    $width = $batch->parser_metadata['column_count'] ?? 0;
+    $headers = array_column($parserMetadata['header']['cells'] ?? [], 'value', 'column');
+    $width = $parserMetadata['column_count'] ?? 0;
 @endphp
 @if ($rows->isEmpty())
     <p>{{ __('No published rows on this page.') }}</p>

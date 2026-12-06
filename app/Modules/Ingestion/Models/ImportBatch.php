@@ -138,6 +138,12 @@ final class ImportBatch extends Model
         $this->parse_attempts = 0;
     }
 
+    public function currentPublication(): ?ImportParsePublication
+    {
+        return $this->published_revision === null ? null : ImportParsePublication::query()
+            ->forRevision($this->organization_id, $this->data_source_id, $this->id, $this->published_revision)->firstOrFail();
+    }
+
     /** @return HasMany<ImportValidation, $this> */
     public function validations(): HasMany
     {

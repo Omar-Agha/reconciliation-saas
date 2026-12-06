@@ -59,32 +59,32 @@
                 <div><dt>{{ __('File size') }}</dt><dd>{{ \Illuminate\Support\Number::fileSize($batch->file_size, 1) }}</dd></div>
                 <div><dt>{{ __('Uploaded by') }}</dt><dd>{{ $batch->uploadedBy?->name }} · {{ $batch->uploaded_at->format('Y-m-d H:i T') }}</dd></div>
                 @if($batch->published_revision !== null)
-                    <div><dt>{{ __(isset($batch->parser_metadata['data_records_scanned']) ? 'ingestion.financial_rows' : 'Published rows') }}</dt><dd>{{ number_format($batch->parser_metadata['record_count'] ?? 0) }}</dd></div>
-                    @if (isset($batch->parser_metadata['data_records_scanned']))
-                        <div><dt>{{ __('ingestion.scanned_rows') }}</dt><dd>{{ number_format($batch->parser_metadata['data_records_scanned']) }}</dd></div>
-                        <div><dt>{{ __('ingestion.skipped_rows') }}</dt><dd>{{ number_format($batch->parser_metadata['blank_records']) }}</dd></div>
+                    <div><dt>{{ __(isset($parserMetadata['data_records_scanned']) ? 'ingestion.financial_rows' : 'Published rows') }}</dt><dd>{{ number_format($parserMetadata['record_count'] ?? 0) }}</dd></div>
+                    @if (isset($parserMetadata['data_records_scanned']))
+                        <div><dt>{{ __('ingestion.scanned_rows') }}</dt><dd>{{ number_format($parserMetadata['data_records_scanned']) }}</dd></div>
+                        <div><dt>{{ __('ingestion.skipped_rows') }}</dt><dd>{{ number_format($parserMetadata['blank_records']) }}</dd></div>
                     @endif
-                    <div><dt>{{ __('Source columns') }}</dt><dd>{{ $batch->parser_metadata['column_count'] ?? 0 }}</dd></div>
+                    <div><dt>{{ __('Source columns') }}</dt><dd>{{ $parserMetadata['column_count'] ?? 0 }}</dd></div>
                 @endif
             </dl>
-            @if (! empty($batch->parser_metadata['blank_position_sample']))
-                <p style="margin-top:0.5rem">{{ __('ingestion.skipped_sample', ['positions' => implode(', ', $batch->parser_metadata['blank_position_sample'])]) }}</p>
+            @if (! empty($parserMetadata['blank_position_sample']))
+                <p style="margin-top:0.5rem">{{ __('ingestion.skipped_sample', ['positions' => implode(', ', $parserMetadata['blank_position_sample'])]) }}</p>
             @endif
         </x-filament::section>
 
-        @if ($batch->parser_config)
+        @if ($parserConfig)
             <x-filament::section :heading="__('Parsing configuration')" compact>
-                <p>{{ __('Header row number :position', ['position' => $batch->parser_config['header']]) }}
-                    @if (isset($batch->parser_config['delimiter']))
-                        · {{ match ($batch->parser_config['delimiter']) { ',' => __('Comma delimiter'), ';' => __('Semicolon delimiter'), default => __('Tab delimiter') } }} · UTF-8
-                    @elseif($raw && isset($batch->parser_metadata['worksheet']['name']))
-                        · {{ __('Worksheet :name', ['name' => $batch->parser_metadata['worksheet']['name']]) }}
+                <p>{{ __('Header row number :position', ['position' => $parserConfig['header']]) }}
+                    @if (isset($parserConfig['delimiter']))
+                        · {{ match ($parserConfig['delimiter']) { ',' => __('Comma delimiter'), ';' => __('Semicolon delimiter'), default => __('Tab delimiter') } }} · UTF-8
+                    @elseif($raw && isset($parserMetadata['worksheet']['name']))
+                        · {{ __('Worksheet :name', ['name' => $parserMetadata['worksheet']['name']]) }}
                     @endif
                 </p>
-                @if (($batch->parser_metadata['warnings']['width_mismatch'] ?? 0) > 0)
-                    <p>{{ trans_choice(':count row has a different width from the header.|:count rows have a different width from the header.', $batch->parser_metadata['warnings']['width_mismatch']) }}</p>
+                @if (($parserMetadata['warnings']['width_mismatch'] ?? 0) > 0)
+                    <p>{{ trans_choice(':count row has a different width from the header.|:count rows have a different width from the header.', $parserMetadata['warnings']['width_mismatch']) }}</p>
                 @endif
-                @if (($batch->parser_metadata['warnings']['empty_data'] ?? 0) > 0)
+                @if (($parserMetadata['warnings']['empty_data'] ?? 0) > 0)
                     <p>{{ __('No data rows were published.') }}</p>
                 @endif
             </x-filament::section>

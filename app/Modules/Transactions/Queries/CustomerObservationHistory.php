@@ -68,11 +68,11 @@ final readonly class CustomerObservationHistory
             ->join('import_validations as v', fn (JoinClause $join) => $join
                 ->on('v.organization_id', 'observation_execution.organization_id')->on('v.data_source_id', 'observation_execution.data_source_id')
                 ->on('v.import_batch_id', 'observation_execution.import_batch_id')->on('v.id', 'observation_execution.import_validation_id'))
-            ->join('import_batches as i', fn (JoinClause $join) => $join
-                ->on('i.organization_id', 'transaction_observations.organization_id')->on('i.data_source_id', 'transaction_observations.data_source_id')
-                ->on('i.id', 'transaction_observations.import_batch_id'))
+            ->join('import_parse_publications as p', fn (JoinClause $join) => $join
+                ->on('p.organization_id', 'transaction_observations.organization_id')->on('p.data_source_id', 'transaction_observations.data_source_id')
+                ->on('p.import_batch_id', 'transaction_observations.import_batch_id')->on('p.parsing_revision', 'transaction_observations.parsing_revision'))
             ->select('transaction_observations.id as observation_id', 'transaction_observations.import_batch_id',
-                'transaction_observations.outcome', 'r.source_position', 's.name as source_name', 'i.parser_version',
+                'transaction_observations.outcome', 'r.source_position', 's.name as source_name', 'p.parser_version',
                 'observation_execution.parsing_revision', 'observation_execution.import_validation_id', 'observation_execution.normalizer_version',
                 'observation_execution.catalog_version', 'v.validator_version', 'v.mapping_version_id')
             ->orderBy('observation_id');

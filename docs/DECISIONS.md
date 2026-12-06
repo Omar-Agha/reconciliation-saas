@@ -291,6 +291,16 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Consequences.** The immutable publication, validation foreign keys and Prepared pins remain authoritative. A general reprocessing workflow for an already-published import requires an explicit design for revision ownership and historical access. Corrected bytes use normal canonical upload registration on the same source. Manual regression of previously registered identical bytes uses a disposable QA source. See [ING-002 verification and status](PHASE-3.5.1-STATUS.md).
 
+## D031 · Immutable parsing publications under the canonical import
+
+**Status.** Approved for Phase 3.5.2.1 persistence, backfill, first publication, and historical reads.
+
+**Decision.** Identify a parsing publication by organization, data source, batch and parsing revision. Bind every publication to the immutable original and preserve its row IDs and physical positions. Validations pin that durable publication. Source-row retention checks the publication registry. The batch keeps a frozen current pointer and verified compatibility mirrors. Prepared and Transactions retain their existing restrictive references and freeze.
+
+**Rationale.** The current pointer controls active evidence. Validation, source rows and replay require historical identities that survive a later, separately authorized pointer advance. Keeping publication ownership with Ingestion preserves the existing queue lease, mapping and confirmation boundaries.
+
+**Consequences.** This checkpoint permits only first publication. A later checkpoint may implement audited, fenced promotion after approving execution details. The initial product scope is a verified Owner or Admin with ImportFinancialRecords, an active source at admission, and an Awaiting Mapping import or explicitly supported Failed case with a publication. Ready, Cancelled, Parsing, Validating, Prepared and normalized imports are excluded. The initial transition is v1 to v2 with the same worksheet, header and delimiter, fresh validation, audit-based failed-attempt provenance and indefinite historical publication retention pending an approved retention policy. Authorized work may finish after source archival or membership revocation. The cutover requires compatible workers and a write fence. See [deployment and rollback](PHASE-3.5.2.1-STATUS.md#deployment-and-rollback).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

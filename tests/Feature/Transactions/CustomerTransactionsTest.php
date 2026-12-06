@@ -126,8 +126,10 @@ it('allows analysts to start row identity and retry a failed archived run, and d
     Livewire::test(ViewImport::class, ['record' => $batch->id])->call('mountAction', 'normalize')->call('callMountedAction');
     expect(NormalizationExecution::count())->toBe(0);
     $path = transactionPanelActor($source, $analyst);
-    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('normalize')->assertHasNoActionErrors();
-    Livewire::test(ViewImport::class, ['record' => $follower->id])->callAction('normalize')->assertHasNoActionErrors();
+    foreach ([$batch, $follower] as $input) {
+        Livewire::test(ViewImport::class, ['record' => $input->id])->assertActionVisible('normalize')
+            ->call('mountAction', 'normalize')->call('callMountedAction')->assertHasNoErrors();
+    }
     $head = NormalizationExecution::query()->where('import_batch_id', $batch->id)->sole();
     $next = NormalizationExecution::query()->where('import_batch_id', $follower->id)->sole();
     app(TenantContext::class)->runForOrganization($batch->organization_id, function () use ($batch, $head): void {

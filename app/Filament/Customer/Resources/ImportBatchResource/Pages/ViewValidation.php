@@ -10,6 +10,7 @@ use App\Filament\Customer\Resources\ImportBatchResource;
 use App\Models\User;
 use App\Modules\Ingestion\Enums\ValidationDiagnostic;
 use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Queries\ImportPreviewQuery;
 use App\Modules\Ingestion\Queries\ImportValidationQuery;
 use Filament\Resources\Pages\ViewRecord;
 use Livewire\Attributes\Locked;
@@ -41,6 +42,7 @@ final class ViewValidation extends ViewRecord
         abort_unless($record instanceof ImportBatch, 404);
         $batch = ImportBatchResource::getEloquentQuery()->findOrFail($record->id);
         $validation = $batch->validations()->with('mappingVersion.template')->findOrFail($this->validationId);
+        $publication = $validation->publication();
         $fields = MappingInputs::fields();
         $codes = collect(ValidationDiagnostic::cases())->mapWithKeys(fn (ValidationDiagnostic $code): array => [$code->value => $code->message()])->all();
         $severities = ['error' => __('Blocking error'), 'warning' => __('Warning')];
@@ -57,8 +59,15 @@ final class ViewValidation extends ViewRecord
         $diagnostics = $validation->summary === null ? null : app(CustomerAccess::class)->run(
             fn (User $actor) => app(ImportValidationQuery::class)->diagnostics($actor, $batch->id, $validation->id, $filters, $position),
         );
-        $diagnostics?->appends($filters + ($position === null ? [] : ['position' => $position]))->fragment('row-diagnostics');
+        $parameters = $filters + ($position === null ? [] : ['position' => $position]);
+        $raw = ImportBatchResource::can('download', $batch);
+        $rows = $raw && request()->query('source') === '1' ? app(CustomerAccess::class)->run(
+            fn (User $actor) => app(ImportPreviewQuery::class)->source($actor, $batch->id, $validation->id, $position),
+        ) : null;
+        $parserMetadata = $rows === null ? [] : $publication->metadata();
+        $rows?->appends($parameters + ['source' => 1])->fragment('source-preview');
+        $diagnostics?->appends($parameters + ($rows === null ? [] : ['source' => 1]))->fragment('row-diagnostics');
 
-        return compact('batch', 'validation', 'diagnostics', 'fields', 'codes', 'severities', 'filters', 'position');
+        return compact('batch', 'validation', 'diagnostics', 'fields', 'codes', 'severities', 'filters', 'position', 'publication', 'rows', 'raw', 'parserMetadata');
     }
 }

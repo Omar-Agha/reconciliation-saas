@@ -35,6 +35,16 @@ final class ImportRow extends Model
     }
 
     /** @param Builder<self> $query */
+    public function scopeStaged(Builder $query, ImportBatch $batch): void
+    {
+        $query->where('organization_id', $batch->organization_id)->where('import_batch_id', $batch->id)
+            ->where('processing_revision', $batch->processing_revision)
+            ->whereNotExists(fn (QueryBuilder $publication) => $publication->selectRaw('1')->from('import_parse_publications')
+                ->where('organization_id', $batch->organization_id)->where('data_source_id', $batch->data_source_id)
+                ->where('import_batch_id', $batch->id)->where('parsing_revision', $batch->processing_revision));
+    }
+
+    /** @param Builder<self> $query */
     public function scopePublished(Builder $query, int $organizationId, int $batchId): void
     {
         $query->where('organization_id', $organizationId)->where('import_batch_id', $batchId)

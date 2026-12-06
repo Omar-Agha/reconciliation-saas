@@ -45,8 +45,7 @@ final readonly class ManageImportBatchLifecycle
             }
 
             if ($batch->status === ImportBatchStatus::Parsing) {
-                ImportRow::query()->where('organization_id', $organization->id)->where('import_batch_id', $batch->id)
-                    ->where('processing_revision', $batch->processing_revision)->delete();
+                ImportRow::query()->staged($batch)->delete();
             }
             if ($batch->status === ImportBatchStatus::Validating) {
                 ValidationWork::interrupt($batch, ValidationStatus::Cancelled);

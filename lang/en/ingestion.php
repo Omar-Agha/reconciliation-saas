@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'validation_publication' => 'Parser v:parser, publication :revision',
     'mapping' => [
         'invalid_configuration' => 'Supply column bindings and interpretation settings.',
         'invalid_position' => 'Every mapped position must exist in the published structure.',

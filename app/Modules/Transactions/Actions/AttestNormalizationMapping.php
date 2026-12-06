@@ -52,12 +52,13 @@ final readonly class AttestNormalizationMapping
                     $batch = ImportBatch::query()->where('organization_id', $organization->id)
                         ->where('data_source_id', $source->id)->findOrFail($pin->batchId);
                     $validation = $batch->validations()->where('data_source_id', $source->id)->find($pin->validationId);
-                    $recordCount = $batch->parser_metadata['record_count'] ?? null;
+                    $publication = $validation?->publication();
+                    $recordCount = $publication?->record_count;
                     if ($batch->status !== ImportBatchStatus::Prepared || $batch->current_validation_id !== $pin->validationId
-                        || $batch->published_revision !== $pin->parsingRevision || $batch->parser_version === null
-                        || $batch->evidence_verified_at === null || $batch->confirmed_at === null || $batch->confirmed_by_user_id === null
+                        || $batch->published_revision !== $pin->parsingRevision || $publication?->parsing_revision !== $pin->parsingRevision
+                        || $publication->evidence_verified_at === null || $batch->confirmed_at === null || $batch->confirmed_by_user_id === null
                         || ! is_int($recordCount) || $recordCount < 1 || $recordCount > 99999
-                        || $validation?->status !== ValidationStatus::Passed
+                        || $validation->status !== ValidationStatus::Passed
                         || $validation->revision !== $batch->processing_revision || $validation->parsing_revision !== $pin->parsingRevision
                         || $validation->validator_version !== $pin->evaluatorVersion || $pin->evaluatorVersion !== 1
                         || ($validation->summary['blocking_errors'] ?? null) !== 0 || ($validation->summary['invalid'] ?? null) !== 0

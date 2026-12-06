@@ -10,6 +10,7 @@ use App\Modules\Ingestion\Enums\EvidenceFailure;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ParsingFailure;
 use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Models\ImportParsePublication;
 use App\Modules\Ingestion\Models\ImportRow;
 use App\Modules\Ingestion\Parsing\ParseException;
 use App\Modules\Ingestion\Parsing\ParseLimits;
@@ -29,6 +30,8 @@ use Throwable;
 final readonly class RunImportParse
 {
     private const MAX_ATTEMPTS = 3;
+
+    private const WORKER_ACTOR = 'job:parse-import-batch';
 
     public function __construct(
         private TenantContext $context,
@@ -133,6 +136,7 @@ final readonly class RunImportParse
         $spool = new ParserSpool;
         try {
             $snapshot = $this->storage->verifiedSnapshot($batch, $limits->check(...), $spool->stream);
+            $verifiedAt = now()->toImmutable();
             $parseStart = hrtime(true);
             $metadata = $this->parsers->forFormat($batch->file_format)->parse($snapshot, $profile, $limits,
                 function (SourceRecord $row) use ($batch, $revision, $limits, &$buffer, &$bytes, $flush): void {
@@ -156,21 +160,34 @@ final readonly class RunImportParse
 
         $limits->check();
         $metadata['format'] = $batch->file_format->value;
-        DB::transaction(function () use ($scope, $revision, $token, $metadata): void {
+        DB::transaction(function () use ($scope, $revision, $token, $metadata, $verifiedAt): void {
             $batch = ImportWorkLease::require($scope, $revision, ImportBatchStatus::Parsing, $token);
-            if (ImportRow::query()->where('organization_id', $batch->organization_id)->where('import_batch_id', $batch->id)
-                ->where('processing_revision', $revision)->count() !== $metadata['record_count']) {
-                throw new ParseException(ParsingFailure::Infrastructure);
-            }
-            $batch->parser_metadata = $metadata;
-            $batch->published_revision = $revision;
-            $batch->evidence_verified_at = now()->toImmutable();
+            $publication = new ImportParsePublication;
+            $publication->organization_id = $batch->organization_id;
+            $publication->data_source_id = $batch->data_source_id;
+            $publication->import_batch_id = $batch->id;
+            $publication->parsing_revision = $revision;
+            $publication->parser_version = $batch->parser_version ?? throw new ParseException(ParsingFailure::Infrastructure);
+            $publication->parser_config = $batch->parser_config ?? throw new ParseException(ParsingFailure::Infrastructure);
+            $publication->parser_metadata = array_diff_key($metadata, ['header' => true, 'record_count' => true]);
+            $publication->header_evidence = $metadata['header'];
+            $publication->record_count = $metadata['record_count'];
+            $publication->file_sha256 = $batch->file_sha256;
+            $publication->file_size = $batch->file_size;
+            $publication->evidence_verified_at = $verifiedAt;
+            $publication->published_at = now()->toImmutable();
+            $publication->actor_label = self::WORKER_ACTOR;
+            $publication->save();
+
+            $batch->parser_metadata = $publication->metadata();
+            $batch->published_revision = $publication->parsing_revision;
+            $batch->evidence_verified_at = $publication->evidence_verified_at;
             $batch->status = ImportBatchStatus::AwaitingMapping;
             $batch->clearParsingLease();
             $batch->save();
             $this->audit->execute(AuditAction::ImportBatchParsed, $batch, organization: $this->context->organization(), metadata: [
-                'parser_version' => $batch->parser_version, 'record_count' => $metadata['record_count'],
-            ], actorLabel: 'job:parse-import-batch');
+                'parser_version' => $publication->parser_version, 'record_count' => $publication->record_count,
+            ], actorLabel: self::WORKER_ACTOR);
         });
 
         return [
@@ -184,8 +201,7 @@ final readonly class RunImportParse
 
     private function discardStage(ImportBatch $batch): void
     {
-        ImportRow::query()->where('organization_id', $batch->organization_id)->where('import_batch_id', $batch->id)
-            ->where('processing_revision', $batch->processing_revision)->delete();
+        ImportRow::query()->staged($batch)->delete();
     }
 
     private function finishFailure(ImportBatch $batch, EvidenceFailure|ParsingFailure $failure): void
@@ -197,6 +213,6 @@ final readonly class RunImportParse
         $batch->save();
         $this->audit->execute(AuditAction::ImportBatchFailed, $batch, organization: $this->context->organization(), metadata: [
             'failure_code' => $failure->value,
-        ], actorLabel: 'job:parse-import-batch');
+        ], actorLabel: self::WORKER_ACTOR);
     }
 }

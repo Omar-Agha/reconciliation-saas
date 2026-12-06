@@ -9,7 +9,7 @@ use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ValidationFailure;
 use App\Modules\Ingestion\Enums\ValidationStatus;
 use App\Modules\Ingestion\Models\ImportBatch;
-use App\Modules\Ingestion\Models\ImportRow;
+use App\Modules\Ingestion\Models\ImportParsePublication;
 use App\Modules\Ingestion\Models\ImportValidation;
 use App\Modules\Ingestion\Validation\FinancialEvaluators;
 use App\Modules\Ingestion\Validation\FinancialRowEvaluator;
@@ -57,19 +57,19 @@ final readonly class PreparedImportQuery
         $batch = $this->batches->forActor($actor)->findOrFail($batchId);
         Gate::forUser($actor)->authorize('download', $batch);
 
-        [$validation, $recordCount] = $this->contract($batch);
+        [$validation, $publication, $verifiedAt] = $this->contract($batch);
         $mapping = $this->evaluators->pinnedMapping($validation);
-        [$rows, $next] = $this->traverse($batch, $validation, $recordCount, $afterPosition, $limit, $mapping);
+        [$rows, $next] = $this->traverse($publication, $validation, $afterPosition, $limit, $mapping);
 
         return [
             'evidence' => [
                 'organization_id' => $batch->organization_id, 'data_source_id' => $batch->data_source_id, 'import_batch_id' => $batch->id,
-                'original' => ['format' => $batch->file_format->value, 'filename' => $batch->original_filename, 'byte_count' => $batch->file_size,
-                    'sha256' => $batch->file_sha256, 'verified_at' => $batch->evidence_verified_at],
-                'parser_version' => $batch->parser_version, 'parsing_revision' => $batch->published_revision,
+                'original' => ['format' => $batch->file_format->value, 'filename' => $batch->original_filename, 'byte_count' => $publication->file_size,
+                    'sha256' => $publication->file_sha256, 'verified_at' => $verifiedAt],
+                'parser_version' => $publication->parser_version, 'parsing_revision' => $publication->parsing_revision,
                 'validation_id' => $validation->id, 'validation_revision' => $validation->revision, 'validator_version' => $validation->validator_version,
                 'mapping_version_id' => $validation->mapping_version_id, 'mapping' => $mapping, 'effective_settings' => $validation->effective_settings,
-                'confirmed_by_user_id' => $batch->confirmed_by_user_id, 'confirmed_at' => $batch->confirmed_at, 'row_count' => $recordCount,
+                'confirmed_by_user_id' => $batch->confirmed_by_user_id, 'confirmed_at' => $batch->confirmed_at, 'row_count' => $publication->record_count,
             ],
             'rows' => $rows,
             'next_position' => $next,
@@ -89,16 +89,16 @@ final readonly class PreparedImportQuery
                 if ($batch === null) {
                     throw new NormalizationException;
                 }
-                [$validation, $recordCount] = $this->contract($batch);
-                $parserVersion = $batch->parser_version;
+                [$validation, $publication] = $this->contract($batch);
+                $recordCount = $publication->record_count;
                 if ($recordCount !== $count || $validation->id !== $pin->validationId
                     || $validation->parsing_revision !== $pin->parsingRevision
-                    || $validation->validator_version !== $pin->evaluatorVersion || $parserVersion === null) {
+                    || $validation->validator_version !== $pin->evaluatorVersion) {
                     throw new NormalizationException;
                 }
 
                 [$rows, $next] = $this->traverse(
-                    $batch, $validation, $recordCount, $claim->cursor, self::WORKER_PAGE_SIZE,
+                    $publication, $validation, $claim->cursor, self::WORKER_PAGE_SIZE,
                     $this->evaluators->pinnedMapping($validation),
                 );
             } catch (ImportValidationException) {
@@ -113,45 +113,48 @@ final readonly class PreparedImportQuery
                 ), $rows),
                 $next === null,
                 $recordCount,
-                $parserVersion,
+                $publication->parser_version,
                 $validation->validator_version,
             );
         });
     }
 
-    /** @return array{ImportValidation, int} */
+    /** @return array{ImportValidation, ImportParsePublication, CarbonImmutable} */
     private function contract(ImportBatch $batch): array
     {
-        $recordCount = $batch->parser_metadata['record_count'] ?? null;
-        if ($batch->status !== ImportBatchStatus::Prepared || $batch->published_revision === null || $batch->parser_version === null
-            || $batch->evidence_verified_at === null || $batch->confirmed_at === null || $batch->confirmed_by_user_id === null
-            || ! is_int($recordCount) || $recordCount < 1) {
+        if ($batch->status !== ImportBatchStatus::Prepared || $batch->confirmed_at === null || $batch->confirmed_by_user_id === null) {
             throw new ImportValidationException(ValidationFailure::Contract);
         }
 
         $validation = $batch->validations()->where('data_source_id', $batch->data_source_id)->find($batch->current_validation_id);
         if ($validation === null || $validation->status !== ValidationStatus::Passed
             || $validation->parsing_revision !== $batch->published_revision || $validation->revision !== $batch->processing_revision
-            || ($validation->summary['blocking_errors'] ?? null) !== 0 || ($validation->summary['invalid'] ?? null) !== 0
-            || ($validation->summary['valid'] ?? null) !== $recordCount || ($validation->summary['inspected'] ?? null) !== $recordCount) {
+            || ($validation->summary['blocking_errors'] ?? null) !== 0 || ($validation->summary['invalid'] ?? null) !== 0) {
             throw new ImportValidationException(ValidationFailure::Contract);
         }
 
-        return [$validation, $recordCount];
+        $publication = $validation->publication();
+        $verifiedAt = $publication->evidence_verified_at;
+        if ($verifiedAt === null || $publication->record_count < 1
+            || ($validation->summary['valid'] ?? null) !== $publication->record_count
+            || ($validation->summary['inspected'] ?? null) !== $publication->record_count) {
+            throw new ImportValidationException(ValidationFailure::Contract);
+        }
+
+        return [$validation, $publication, $verifiedAt];
     }
 
     /**
      * @param  array{bindings:array<string,int>,settings:array<string,mixed>}  $mapping
      * @return array{list<PreparedRow>, ?int}
      */
-    private function traverse(ImportBatch $batch, ImportValidation $validation, int $recordCount, int $afterPosition, int $limit, array $mapping): array
+    private function traverse(ImportParsePublication $publication, ImportValidation $validation, int $afterPosition, int $limit, array $mapping): array
     {
         $rows = [];
         try {
             $evaluator = $this->evaluators->resolve($validation->validator_version, $mapping['bindings'], $validation->effective_settings);
-            $published = ImportRow::query()->published($batch->organization_id, $batch->id)
-                ->where('processing_revision', $validation->parsing_revision);
-            if ($afterPosition === 0 && $published->count() !== $recordCount) {
+            $published = $publication->rows();
+            if ($afterPosition === 0 && $published->count() !== $publication->record_count) {
                 throw new ImportValidationException(ValidationFailure::Contract);
             }
             $sourceRows = $published->where('source_position', '>', $afterPosition)->orderBy('source_position')

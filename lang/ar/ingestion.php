@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'validation_publication' => 'إصدار المحلّل :parser، النشر :revision',
     'mapping' => [
         'invalid_configuration' => 'أضف حقول الربط وإعدادات تفسير البيانات.',
         'invalid_position' => 'يجب أن يوجد كل موضع مرتبط في البنية المنشورة.',

@@ -60,7 +60,10 @@ final readonly class NormalizationStatusQuery
             ->join('import_validations as v', fn (JoinClause $join) => $join
                 ->on('v.organization_id', 'normalization_executions.organization_id')->on('v.data_source_id', 'normalization_executions.data_source_id')
                 ->on('v.import_batch_id', 'normalization_executions.import_batch_id')->on('v.id', 'normalization_executions.import_validation_id'))
-            ->addSelect('c.identity_mode', 'c.contract_version', 'i.parser_version', 'normalization_executions.parsing_revision',
+            ->join('import_parse_publications as p', fn (JoinClause $join) => $join
+                ->on('p.organization_id', 'normalization_executions.organization_id')->on('p.data_source_id', 'normalization_executions.data_source_id')
+                ->on('p.import_batch_id', 'normalization_executions.import_batch_id')->on('p.parsing_revision', 'normalization_executions.parsing_revision'))
+            ->addSelect('c.identity_mode', 'c.contract_version', 'p.parser_version', 'normalization_executions.parsing_revision',
                 'v.validator_version', 'v.mapping_version_id', 'v.revision as validation_revision',
                 'normalization_executions.normalizer_version', 'normalization_executions.catalog_version', 'normalization_executions.requested_by_user_id', 'normalization_executions.failure_code',
                 'normalization_executions.mapping_attested_by_user_id', 'normalization_executions.mapping_attested_at')

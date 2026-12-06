@@ -30,7 +30,8 @@ final readonly class ColumnMapping
         if (array_diff(array_keys($configuration), ['bindings', 'settings']) !== [] || ! is_array($bindings) || ! is_array($settings)) {
             self::invalid('mapping', 'mapping.invalid_configuration');
         }
-        $columns = $batch->parser_metadata['column_count'] ?? 0;
+        $metadata = $batch->currentPublication()->parser_metadata ?? [];
+        $columns = $metadata['column_count'] ?? 0;
         foreach ($bindings as $field => $position) {
             if (! in_array($field, self::FIELDS, true) || ! is_int($position) || $position < 1 || $position > $columns) {
                 self::invalid('bindings', 'mapping.invalid_position');
@@ -49,7 +50,7 @@ final readonly class ColumnMapping
         if (array_diff(array_keys($settings), $allowed) !== []) {
             self::invalid('settings', 'mapping.invalid_settings');
         }
-        self::validateSettings($bindings, $settings, $batch);
+        self::validateSettings($bindings, $settings, $metadata);
         ksort($bindings);
         ksort($settings);
 
@@ -64,15 +65,16 @@ final readonly class ColumnMapping
 
     public static function structureSignature(ImportBatch $batch): string
     {
-        $metadata = $batch->parser_metadata ?? [];
-        $header = $metadata['header'] ?? [];
+        $publication = $batch->currentPublication();
+        $metadata = $publication->parser_metadata ?? [];
+        $header = $publication->header_evidence ?? [];
         $cells = [];
         foreach ($header['cells'] ?? [] as $cell) {
             $cells[] = [$cell['column'], $cell['type'], $cell['value']];
         }
 
         return hash('sha256', json_encode([
-            $batch->file_format->value, ParserProfile::layoutVersion($batch->parser_version), $batch->parser_config['delimiter'] ?? null,
+            $batch->file_format->value, ParserProfile::layoutVersion($publication?->parser_version), $publication?->parser_config['delimiter'] ?? null,
             $metadata['worksheet']['name'] ?? null, $metadata['date_system'] ?? null,
             $header['position'] ?? null, $metadata['column_count'] ?? null, $cells,
         ], JSON_THROW_ON_ERROR));
@@ -86,7 +88,9 @@ final readonly class ColumnMapping
     {
         self::checkOverrides($overrides);
         $settings = $overrides + $this->settings;
-        self::validateSettings($this->bindings, $settings, $batch);
+        $publication = $batch->currentPublication();
+        $metadata = $publication->parser_metadata ?? [];
+        self::validateSettings($this->bindings, $settings, $metadata);
 
         if (($settings['currency'] ?? null) === 'source') {
             $settings['currency'] = $source->default_currency;
@@ -101,8 +105,8 @@ final readonly class ColumnMapping
             }
         }
         $settings['diagnostic_limit'] = (int) config('ingestion.validation.detail_rows');
-        $settings['date_system'] = $batch->parser_metadata['date_system'] ?? null;
-        $settings['header_width'] = max([0, ...array_column($batch->parser_metadata['header']['cells'] ?? [], 'column')]);
+        $settings['date_system'] = $metadata['date_system'] ?? null;
+        $settings['header_width'] = max([0, ...array_column($publication?->header_evidence['cells'] ?? [], 'column')]);
         if (isset($settings['timezone'])) {
             $settings['timezone_transitions'] = FinancialDates::captureTimezone($settings['timezone']);
         }
@@ -120,13 +124,13 @@ final readonly class ColumnMapping
         }
     }
 
-    /** @param array<string,int> $bindings @param array<string,mixed> $settings */
-    private static function validateSettings(array $bindings, array $settings, ImportBatch $batch): void
+    /** @param array<string,int> $bindings @param array<string,mixed> $settings @param array<string,mixed> $metadata */
+    private static function validateSettings(array $bindings, array $settings, array $metadata): void
     {
         $dateFormat = $settings['date_format'] ?? null;
         $timezone = $settings['timezone'] ?? null;
         if (! is_string($dateFormat) || ! FinancialDates::supports($dateFormat)
-            || ($dateFormat === 'excel_serial' && ! isset($batch->parser_metadata['date_system']))) {
+            || ($dateFormat === 'excel_serial' && ! isset($metadata['date_system']))) {
             self::invalid('date_format', 'mapping.invalid_date_format');
         }
         if (FinancialDates::usesLocalTimezone($dateFormat)) {

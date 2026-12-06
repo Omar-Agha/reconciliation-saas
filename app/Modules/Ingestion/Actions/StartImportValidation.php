@@ -53,8 +53,9 @@ final readonly class StartImportValidation
                 return $saved;
             }
 
+            $publication = $batch->currentPublication();
             if (! in_array($batch->status, [ImportBatchStatus::AwaitingMapping, ImportBatchStatus::Ready], true)
-                || $batch->published_revision === null) {
+                || $publication === null) {
                 throw ValidationException::withMessages(['batch' => __('Select an unprepared batch with published source rows and no active validation.')]);
             }
             $configuration = $inline ?? $this->savedMapping($batch, $mappingVersionId);
@@ -65,7 +66,7 @@ final readonly class StartImportValidation
             $validation->data_source_id = $source->id;
             $validation->import_batch_id = $batch->id;
             $validation->revision = $batch->processing_revision + 1;
-            $validation->parsing_revision = $batch->published_revision;
+            $validation->parsing_revision = $publication->parsing_revision;
             $validation->mapping_version_id = $mappingVersionId;
             $validation->inline_mapping = $inline;
             $validation->effective_settings = $effective;

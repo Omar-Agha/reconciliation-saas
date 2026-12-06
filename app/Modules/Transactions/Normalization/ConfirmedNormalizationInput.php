@@ -18,20 +18,22 @@ final readonly class ConfirmedNormalizationInput
     /** @return array{PreparedPin, int, ?int} */
     public function forBatch(ImportBatch $batch, int $validationId): array
     {
-        $revision = $batch->published_revision;
-        $count = $batch->parser_metadata['record_count'] ?? null;
-        if ($batch->status !== ImportBatchStatus::Prepared || $revision === null || $batch->parser_version === null
-            || $batch->current_validation_id !== $validationId || $batch->evidence_verified_at === null
-            || $batch->confirmed_at === null || $batch->confirmed_by_user_id === null
-            || ! is_int($count) || $count < 1 || $count > 99999) {
+        if ($batch->status !== ImportBatchStatus::Prepared || $batch->current_validation_id !== $validationId
+            || $batch->confirmed_at === null || $batch->confirmed_by_user_id === null) {
             throw new NormalizationException;
         }
 
         $validation = $batch->validations()->where('data_source_id', $batch->data_source_id)->find($validationId);
         if ($validation === null || $validation->status !== ValidationStatus::Passed
-            || $validation->parsing_revision !== $revision || $validation->revision !== $batch->processing_revision
-            || ($validation->summary['valid'] ?? null) !== $count || ($validation->summary['inspected'] ?? null) !== $count
+            || $validation->parsing_revision !== $batch->published_revision || $validation->revision !== $batch->processing_revision
             || ($validation->summary['invalid'] ?? null) !== 0 || ($validation->summary['blocking_errors'] ?? null) !== 0) {
+            throw new NormalizationException;
+        }
+
+        $publication = $validation->publication();
+        $count = $publication->record_count;
+        if ($publication->evidence_verified_at === null || $count < 1 || $count > 99999
+            || ($validation->summary['valid'] ?? null) !== $count || ($validation->summary['inspected'] ?? null) !== $count) {
             throw new NormalizationException;
         }
 
@@ -49,7 +51,7 @@ final readonly class ConfirmedNormalizationInput
             : null;
 
         return [new PreparedPin(
-            $batch->organization_id, $batch->data_source_id, $batch->id, $validation->id, $revision, $validation->validator_version,
+            $batch->organization_id, $batch->data_source_id, $batch->id, $validation->id, $publication->parsing_revision, $validation->validator_version,
         ), $count, $stablePosition];
     }
 }

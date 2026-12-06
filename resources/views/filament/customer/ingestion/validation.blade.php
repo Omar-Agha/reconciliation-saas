@@ -12,7 +12,11 @@
                 <span>{{ Display::mappingName($validation) }}</span>
                 <span>{{ ($validation->completed_at ?? $validation->created_at)->format('Y-m-d H:i T') }}</span>
                 <span>{{ $validation->id === $batch->current_validation_id ? __('Current validation') : __('Historical validation') }}</span>
+                <span>{{ __('ingestion.validation_publication', ['parser' => $publication->parser_version, 'revision' => $publication->parsing_revision]) }}</span>
                 <x-filament::link :href="ImportBatchResource::getUrl('view', ['record' => $batch])">{{ __('Return to import') }}</x-filament::link>
+                @if ($raw && $rows === null)
+                    <x-filament::link :href="request()->fullUrlWithQuery(['source' => 1]).'#source-preview'">{{ __('Published source rows') }}</x-filament::link>
+                @endif
             </div>
             @if ($summary)
                 <dl style="margin-top:1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:1rem">
@@ -31,6 +35,12 @@
         <x-filament::section :heading="__('Pinned mapping and interpretation')" collapsible>
             @include('filament.customer.ingestion.pinned-mapping')
         </x-filament::section>
+
+        @if ($rows !== null)
+            <x-filament::section id="source-preview" :heading="__('Published source rows')">
+                @include('filament.customer.ingestion.source-rows')
+            </x-filament::section>
+        @endif
 
         @if ($summary)
             <x-filament::section id="row-diagnostics" :heading="__('Row diagnostics')">

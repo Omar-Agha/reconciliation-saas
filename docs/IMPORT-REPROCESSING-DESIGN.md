@@ -4,7 +4,9 @@
 
 Approve a versioned Ingestion publication model for a canonical import. Keep one registered original per organization, data source and SHA-256. Append immutable successful parsing publications inside that import and let the existing batch identify which publication is current. Keep one active write operation per batch and retain the current Prepared and Transactions boundaries. This document proposes changes for review.
 
-## Current constraints
+The approved Phase 3.5.2.1 persistence checkpoint is recorded in [D031](DECISIONS.md#d031--immutable-parsing-publications-under-the-canonical-import). The proposal below preserves the earlier design discussion. D031 controls initial admission scope, including the exclusion of Cancelled imports and the narrower Failed boundary.
+
+## Baseline constraints
 
 The import owns an immutable source, uploader, original bytes, byte count and hash. The current schema already partitions source rows by tenant, batch and work revision. However, the only published parsing revision is stored on the batch itself.
 

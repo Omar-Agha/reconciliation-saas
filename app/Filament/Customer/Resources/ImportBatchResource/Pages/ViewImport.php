@@ -101,6 +101,9 @@ final class ViewImport extends ViewRecord
         $batch = ImportBatchResource::getEloquentQuery()->with(['dataSource', 'uploadedBy', 'confirmedBy', 'currentValidation.mappingVersion.template'])
             ->findOrFail($this->batch()->id);
         $raw = ImportBatchResource::can('download', $batch);
+        $publication = $batch->currentPublication();
+        $parserMetadata = $publication?->metadata() ?? [];
+        $parserConfig = $publication->parser_config ?? $batch->parser_config;
         $rows = $raw && $batch->published_revision !== null && $this->showSource
             ? app(CustomerAccess::class)->run(fn (User $actor) => app(ImportPreviewQuery::class)->source($actor, $batch->id))
             : null;
@@ -119,7 +122,7 @@ final class ViewImport extends ViewRecord
         $admission = $batch->status === ImportBatchStatus::Prepared ? NormalizationActions::admission($batch->id) : null;
         $run = $admission?->executionId === null ? null : NormalizationActions::run($admission->executionId);
 
-        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run', 'blocking');
+        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run', 'blocking', 'parserMetadata', 'parserConfig');
     }
 
     private function parseAction(): Action

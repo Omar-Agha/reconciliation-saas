@@ -16,6 +16,7 @@ use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ParsingFailure;
 use App\Modules\Ingestion\Jobs\ParseImportBatch;
 use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Models\ImportParsePublication;
 use App\Modules\Ingestion\Models\ImportRow;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use App\Modules\Tenancy\TenantContext;
@@ -81,6 +82,15 @@ it('commits durable scheduling and atomically publishes immutable source rows an
     executeFixtureParse($batch);
     executeFixtureParse($batch);
     $rows = ImportRow::query()->published($batch->organization_id, $batch->id)->orderBy('source_position')->get();
+    $publication = $batch->refresh()->currentPublication();
+    expect($publication->metadata())->toEqual($batch->parser_metadata)
+        ->and($publication->parser_config)->toBe($batch->parser_config)
+        ->and($publication->file_sha256)->toBe($batch->file_sha256)
+        ->and($publication->file_size)->toBe($batch->file_size)
+        ->and($publication->actor_label)->toBe('job:parse-import-batch')
+        ->and($publication->published_at)->not->toBeNull()
+        ->and($publication->evidence_verified_at->equalTo($batch->evidence_verified_at))->toBeTrue()
+        ->and(ImportParsePublication::query()->count())->toBe(1);
     expect($rows->pluck('source_position')->all())->toBe([2, 4])
         ->and([$rows[1]->first_line, $rows[1]->last_line])->toBe([4, 5])
         ->and($rows[0]->cells[0]['value'])->toBe('0001')
@@ -126,7 +136,9 @@ it('publishes the selected XLSX worksheet from the original private snapshot', f
         expect($row->source_position)->toBe(3)
             ->and($row->cells[1]['value'])->toBe('0.1000000000000000001')
             ->and($batch->refresh()->parser_metadata['worksheet']['name'])->toBe('Ledger')
-            ->and($batch->parser_metadata['date_system'])->toBe('1904');
+            ->and($batch->parser_metadata['date_system'])->toBe('1904')
+            ->and($batch->currentPublication()->record_count)->toBe(1)
+            ->and($batch->currentPublication()->parser_config)->toEqual(['header' => 1, 'worksheet' => 'Ledger']);
     } finally {
         fclose($workbook);
     }
@@ -200,6 +212,7 @@ it('keeps partial rows unpublished across insert and audit failures and converge
             ->and($batch->parse_attempt_token)->toBeNull()
             ->and(ImportRow::query()->count())->toBeGreaterThan(0)
             ->and(ImportRow::query()->published($batch->organization_id, $batch->id)->count())->toBe(0)
+            ->and(ImportParsePublication::query()->count())->toBe(0)
             ->and(parsingAuditCount(AuditAction::ImportBatchParsed, $batch))->toBe(0);
     } finally {
         DB::statement("ALTER TABLE {$table} DROP CONSTRAINT fixture_parse_fault");
@@ -208,10 +221,12 @@ it('keeps partial rows unpublished across insert and audit failures and converge
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::AwaitingMapping)
         ->and($batch->parse_attempts)->toBe(2)
         ->and(ImportRow::query()->published($batch->organization_id, $batch->id)->count())->toBe(3)
+        ->and(ImportParsePublication::query()->sole()->record_count)->toBe(3)
         ->and(parsingAuditCount(AuditAction::ImportBatchParsed, $batch))->toBe(1);
 })->with([
     ['import_rows', 'source_position < 3'],
     ['audit_events', "action <> 'import_batch.parsed'"],
+    ['import_parse_publications', 'record_count = 0'],
 ]);
 
 it('separates active claims across processes and recovers after interruption or authorised cancellation', function (string $boundary): void {
@@ -233,7 +248,8 @@ it('separates active claims across processes and recovers after interruption or 
         }
         expect(file_exists($barrier.'/ready'))->toBeTrue($worker->getErrorOutput());
         expect(ImportRow::query()->count())->toBe(1)
-            ->and(ImportRow::query()->published($old->organization_id, $old->id)->count())->toBe(0);
+            ->and(ImportRow::query()->published($old->organization_id, $old->id)->count())->toBe(0)
+            ->and(ImportParsePublication::query()->count())->toBe(0);
         executeFixtureParse($old);
         expect($batch->refresh()->parse_attempts)->toBe(1);
         if ($boundary === 'cancel') {

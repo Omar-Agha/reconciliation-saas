@@ -11,7 +11,6 @@ use App\Modules\Ingestion\Enums\ValidationDiagnostic;
 use App\Modules\Ingestion\Enums\ValidationFailure;
 use App\Modules\Ingestion\Enums\ValidationStatus;
 use App\Modules\Ingestion\Models\ImportBatch;
-use App\Modules\Ingestion\Models\ImportRow;
 use App\Modules\Ingestion\Models\ImportValidation;
 use App\Modules\Ingestion\Models\ImportValidationError;
 use App\Modules\Ingestion\Validation\FinancialEvaluators;
@@ -108,10 +107,11 @@ final readonly class RunImportValidation
     {
         $deadline = $started + ((int) config('ingestion.validation.seconds')) * 1_000_000_000;
         $chunk = (int) config('ingestion.validation.chunk_rows');
-        $expected = $batch->parser_metadata['record_count'] ?? null;
-        if (! is_int($expected)) {
+        $publication = $validation->publication();
+        if ($publication->parsing_revision !== $batch->published_revision) {
             throw new ImportValidationException(ValidationFailure::Contract);
         }
+        $expected = $publication->record_count;
         if ($expected > config('ingestion.validation.max_rows')) {
             throw new ImportValidationException(ValidationFailure::Limit);
         }
@@ -125,8 +125,7 @@ final readonly class RunImportValidation
         $read = hrtime(true) - $begin;
         $fencing = $diagnostics = $inspected = $valid = $invalid = $errors = $warnings = $retained = $lastId = 0;
         $truncated = false;
-        $query = ImportRow::query()->published($batch->organization_id, $batch->id)
-            ->where('processing_revision', $validation->parsing_revision)->orderBy('id')->limit($chunk);
+        $query = $publication->rows()->orderBy('id')->limit($chunk);
 
         while (true) {
             $this->checkDeadline($deadline);

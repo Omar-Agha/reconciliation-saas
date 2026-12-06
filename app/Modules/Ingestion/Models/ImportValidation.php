@@ -35,6 +35,12 @@ final class ImportValidation extends Model
 
     protected $hidden = ['inline_mapping', 'effective_settings', 'request_key', 'request_hash'];
 
+    public function publication(): ImportParsePublication
+    {
+        return ImportParsePublication::query()
+            ->forRevision($this->organization_id, $this->data_source_id, $this->import_batch_id, $this->parsing_revision)->firstOrFail();
+    }
+
     protected function casts(): array
     {
         return [

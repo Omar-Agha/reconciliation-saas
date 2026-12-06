@@ -461,3 +461,5 @@ See the [Phase 3.5 verification record](PHASE-3.5-STATUS.md). Phase 3.6 retains 
 ### Phase 3.5.1 ingestion handoff
 
 The customer identity dialog uses examples of a repeated provider transaction ID and identical-looking source rows. Its permanent registration, role authority, and stable mapping attestation follow the existing contract. Normalization continues to consume exactly the published Prepared row count, so parser v2 can omit financially empty records while retaining original source positions and preserving historical Prepared input. See [parser profiles and customer correction](INGESTION.md#phase-351-parser-profiles-and-customer-correction).
+
+Phase 3.5.2.1 resolves the parser metadata for admission, replay and transaction history from the exact publication pinned by the confirmed validation and normalization execution. The Prepared freeze, scoped normalization FKs, and persisted financial records are preserved. See [publication metadata authority](PHASE-3.5.2.1-STATUS.md#metadata-authority).
