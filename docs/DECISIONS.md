@@ -319,6 +319,14 @@ Requirements come from the project brief. Phase 1 was architecturally approved a
 
 **Consequences.** Keep admission disabled by default and verify compatible workers before local activation. Publication history adds a bounded scoped read. The Phase 3.6 performance and inherited release gates remain open. See [Phase 3.5.2.3](PHASE-3.5.2.3-STATUS.md).
 
+## D034 · Persist independent normalization rows in one fenced checkpoint
+
+The 32-row probe attributed most client SQL time to repeated locks and claim/evidence reads inside the already fenced page transaction. Verify the claim, source mode and exact next published row prefix once under the page lock. Prefetch the scoped trusted identities and bulk insert canonicals and outcomes when candidate keys are independent within the page. A repeated candidate key follows row order through the existing comparison and append logic so the later row sees earlier accepted facts. A collision, exception or expired commit fence rolls back the full checkpoint. Keep the existing foreign keys, PostgreSQL triggers and final audited publication. See [measured write cost](PHASE-3.6-BENCHMARKS.md).
+
+## D035 · Capture both published source cutoffs for input reads
+
+Transactions supplies a member-authorized internal `PublishedInputs` contract. Capture the maximum published sequence of each selected source in a single PostgreSQL snapshot. Apply both the creation cutoff and the source-specific observation cutoff to historical projections. Check current published holds separately when evaluating a captured transaction's present eligibility. Run authority, persistence and decision-time locking require Phase 4 approval. See [the input boundary](PHASE-4-INTEGRATION-BOUNDARY.md).
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

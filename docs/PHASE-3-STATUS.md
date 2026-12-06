@@ -6,6 +6,10 @@ Phase 2, including Phase 2.6.1, is architecturally accepted for development as s
 
 Phase 3.0 was approved at `99f031c`, Phase 3.1 at `d66b8ed` and Phase 3.2 at `406d51e`. Phase 3.3 inherits 261 passing PostgreSQL tests and 1,984 assertions. Local edits in `AGENTS.md`, `app/Providers/HorizonServiceProvider.php`, and `bootstrap/providers.php` were captured for byte comparison.
 
+## Phase 3.6 audit
+
+The customer approved the Phase 3.5.2.3 checkpoint `01d5e7f` to begin the final audit. Follow the [Phase 3.6 status](PHASE-3.6-STATUS.md) for verified units and blockers. The minute-scheduler recovery target remains open after two live no-progress crashes required approximately 218 seconds to obtain replacement claims.
+
 ## Phase 3.5.1 ingestion and customer UX
 
 Authorized at `d31c6fd`. The [Phase 3.5.1 record](PHASE-3.5.1-STATUS.md) covers versioned empty-row handling, current blocking diagnostics, source-preview markers, corrected upload and identity guidance. A second parsing publication on an existing import requires architecture review. Phase 3.6 awaits separate approval.

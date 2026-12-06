@@ -2,6 +2,8 @@
 
 The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. Phase 2 implements Data Sources and Ingestion, including historical replay of Prepared evidence under member authorization.
 
+Transactions owns exact Money, canonical financial facts and their observations. Its [published input boundary](PHASE-4-INTEGRATION-BOUNDARY.md) captures two source publication cutoffs in one database statement. A future reconciliation consumer can traverse the captured facts and separately check current holds. Workflows using that contract still require Phase 4 approval.
+
 ## Technology stack
 
 | Layer | Planned technology and responsibility |

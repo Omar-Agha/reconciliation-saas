@@ -25,7 +25,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 3 — Financial transaction domain and normalization
 
-**Status — Phase 3.0 design submitted for approval.** Implementation requires separate authorization. Proposed checkpoints are 3.1 Money and currency, 3.2 transaction domain and persistence, 3.3 identity and lineage, 3.4 Prepared integration and execution, 3.5 Filament workflow, and 3.6 correctness, integration and performance audit. See [Transactions design](TRANSACTIONS.md) and [Phase 3 checkpoints](PHASE-3-STATUS.md#proposed-implementation-checkpoints).
+**Status — Phase 3.5.2 accepted for development and Phase 3.6 under audit.** The financial correctness, integration and performance audit records verified results and open acceptance criteria. Phase 4 requires separate architectural approval. See [Transactions design](TRANSACTIONS.md) and [Phase 3.6 audit](PHASE-3.6-REVIEW.md).
 
 - Prepared input normalizes into exact monetary amounts with explicit currency, date and source identity, and a traceable link to the original row and confirmed validation. CSV and Excel fixtures cover multiple currency precisions, invalid precision, invalid dates, and range boundaries.
 - Normalization outcome totals, overlapping observations, conflicts and rejections are visible to authorized users. Retrying normalization cannot duplicate outcomes or transactions, and independently valid rows with identical economic fields are handled using the approved source identity policy.
