@@ -192,6 +192,7 @@ it('fails rather than truncating when one more canonical exceeds the pinned side
             'left_cursor_id' => $first->id,
             'left_cursor_date' => $first->transaction_date,
         ]);
+        DB::statement('SET CONSTRAINTS reconciliation_execution_commit IMMEDIATE');
         DB::statement('ALTER TABLE reconciliation_runs ENABLE TRIGGER reconciliation_run_lifecycle');
     });
     $overflow = $fixture->asMember(fn () => app(LoadRunInputs::class)->execute($fixture->actor, $run->id));

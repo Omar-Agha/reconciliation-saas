@@ -7,6 +7,7 @@ namespace App\Modules\Reconciliation\Actions;
 use App\Models\User;
 use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\RecordAuditEvent;
+use App\Modules\Reconciliation\Execution\ExecutionPage;
 use App\Modules\Reconciliation\Financial\AppliedPage;
 use App\Modules\Reconciliation\Financial\ApplyDecision;
 use App\Modules\Reconciliation\Financial\CommitDecisions;
@@ -34,7 +35,7 @@ final readonly class ApplyReconciliation
         private RecordAuditEvent $audit,
     ) {}
 
-    public function execute(User $actor, int $runId): AppliedPage
+    public function execute(User $actor, int $runId, ?ExecutionPage $page = null): AppliedPage
     {
         return $this->authority->forApply($actor, $runId, function (
             ReconciliationRun $run,
@@ -89,6 +90,6 @@ final readonly class ApplyReconciliation
             ])->save();
 
             return new AppliedPage(RunDetails::fromRun($run->refresh()), $results);
-        });
+        }, $page);
     }
 }

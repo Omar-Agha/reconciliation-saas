@@ -121,7 +121,7 @@ PostgreSQL owns durable workflow state and idempotency guarantees. Redis queue d
 
 `TenantContext` is registered as a scoped service and clears its state in `finally`. Member context requires a verified account and a valid membership. The invitation job establishes trusted organization context without user permissions and looks up the invitation within that organization. Redis is the default queue connection and dispatches jobs after commit. An undelivered invitation can be requeued by resubmitting its address and role. A process failure after SMTP acceptance and before recording delivery can cause a repeat notification. The single-use acceptance guard still applies.
 
-Scheduled reconciliation begins when its phase is authorized. Scheduler tasks enqueue work with explicit tenant and source scopes and use overlap controls where appropriate. Each execution still enforces the same durable state and concurrency guarantees as a manually requested run.
+Phase 4.5 uses the shared Horizon `default` queue. The scheduler recovers already-admitted reconciliation runs through an indexed scan every ten seconds. PostgreSQL reserves dispatch before Redis sees an identifier-only job, tracks a single leased worker per run, and checks its revision and lease again at page commit. A worker establishes context for the persisted verified member. Owner/Admin adoption is explicit and audited. Customer scheduling policies require separate approval. [Reconciliation recovery guide](PHASE-4.5-RECOVERY.md)
 
 ## Data protection and audit
 

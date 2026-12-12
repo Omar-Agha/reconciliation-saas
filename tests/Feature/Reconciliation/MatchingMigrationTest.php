@@ -22,6 +22,8 @@ it('applies and rolls back only derived matching state over populated historical
 
     $migration = require database_path('migrations/2026_12_12_001500_create_reconciliation_findings.php');
     $financial = require database_path('migrations/2026_12_12_001600_commit_reconciliation_decisions.php');
+    $execution = require database_path('migrations/2026_12_12_001700_queue_reconciliation_runs.php');
+    DB::transaction($execution->down(...));
     DB::transaction($financial->down(...));
     DB::transaction($migration->down(...));
     try {
@@ -59,6 +61,8 @@ it('applies and rolls back only derived matching state over populated historical
         }
 
         DB::transaction($migration->up(...));
+        DB::transaction($financial->up(...));
+        DB::transaction($execution->up(...));
         $fixture->asMember(function () use ($fixture, $run): void {
             $advance = app(AdvanceMatching::class);
             for ($step = 0; $step < 5; $step++) {
@@ -68,6 +72,8 @@ it('applies and rolls back only derived matching state over populated historical
         });
         expect(DB::table('reconciliation_run_findings')->where('outcome', 'proposal')->count())->toBe(2);
 
+        DB::transaction($execution->down(...));
+        DB::transaction($financial->down(...));
         DB::transaction($migration->down(...));
         expect(Schema::hasTable('reconciliation_run_findings'))->toBeFalse()
             ->and($digest())->toBe($before);
@@ -75,6 +81,11 @@ it('applies and rolls back only derived matching state over populated historical
         if (! Schema::hasTable('reconciliation_run_findings')) {
             DB::transaction($migration->up(...));
         }
-        DB::transaction($financial->up(...));
+        if (! Schema::hasTable('reconciliation_matches')) {
+            DB::transaction($financial->up(...));
+        }
+        if (! Schema::hasTable('reconciliation_run_executions')) {
+            DB::transaction($execution->up(...));
+        }
     }
 });

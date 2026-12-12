@@ -363,6 +363,10 @@ Select the admitted canonical page before joining accepted evidence to eliminate
 
 Use the approved organization, actor, ascending-source, purpose and run lock order. Under the source locks check current published eligibility and the exact required reference. Under the purpose lock check live active claims. Each accepted match advances the purpose once and opens both full claims at that revision. One left-finding disposition supplies both participants' financial outcomes while retaining staged proof. Use a deferred database guard for the match, bilateral claims, purpose sequence, audit and exact durable checkpoint. Compute report totals from bounded classified finding pages, publishing the final summary and completion audit atomically. Reject schema rollback after financial progression. [Phase 4.4 record](PHASE-4.4-STATUS.md)
 
+## D042 · Lease reconciliation progress to a verified execution member
+
+Keep one operational execution row per admitted run. Dispatch uses a scoped reservation and a worker exchanges it for an exact revision and claim token. Each bounded page reauthorizes the persisted executor and commits its checkpoint and financial writes together. A deferred PostgreSQL guard rejects an expired claim even when the holder still has the locks. A retry or Owner/Admin adoption requires an audit and increments the execution revision. Keep admitted pins, prior actors and committed decisions immutable. Use the existing shared Horizon queue and a ten-second bounded sweep. Recovery measurements retain the missed 180-second stress target during simultaneous worker loss. [Phase 4.5 recovery](PHASE-4.5-RECOVERY.md)
+
 ## Open questions by phase
 
 | Resolve by                          | Question                                                                                                                                     | Why it matters                                                                                                                                                                              |

@@ -41,6 +41,6 @@ final readonly class CancelReconciliation
             ]);
 
             return RunDetails::fromRun($run);
-        });
+        }, cancelling: true);
     }
 }

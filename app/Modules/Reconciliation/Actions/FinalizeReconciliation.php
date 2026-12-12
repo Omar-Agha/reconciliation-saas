@@ -7,6 +7,7 @@ namespace App\Modules\Reconciliation\Actions;
 use App\Models\User;
 use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Audit\RecordAuditEvent;
+use App\Modules\Reconciliation\Execution\ExecutionPage;
 use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Models\ReconciliationRun;
 use App\Modules\Reconciliation\Queries\RunDetails;
@@ -22,7 +23,7 @@ final readonly class FinalizeReconciliation
 
     public function __construct(private RunAuthority $authority, private RecordAuditEvent $audit) {}
 
-    public function execute(User $actor, int $runId): RunDetails
+    public function execute(User $actor, int $runId, ?ExecutionPage $page = null): RunDetails
     {
         return $this->authority->forRun($actor, $runId, function (
             ReconciliationRun $run,
@@ -66,6 +67,6 @@ final readonly class FinalizeReconciliation
             ])->save();
 
             return RunDetails::fromRun($run->refresh());
-        });
+        }, $page);
     }
 }

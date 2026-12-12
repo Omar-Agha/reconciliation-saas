@@ -1,6 +1,6 @@
 # Phase 4 implementation roadmap
 
-**Approval status.** The exact-reference configuration foundation is approved for continued development. Phase 4.2 implements admission and pinned input loading. Phase 4.3 implements two-sided competition and staged exact-reference proposals. Phase 4.4 implements authoritative financial commitment and bounded report publication. Phase 4.5 requires explicit approval and assignment. The approved initial financial boundary is full exact one-to-one matching of eligible records, subject to the later execution gates. See [design](RECONCILIATION.md), [decisions](RECONCILIATION-DESIGN-DECISIONS.md), [invariants](RECONCILIATION-INVARIANTS.md) and [Phase 4.2 status](PHASE-4.2-STATUS.md), [Phase 4.3 status](PHASE-4.3-STATUS.md) and [Phase 4.3 benchmarks](PHASE-4.3-BENCHMARKS.md), [Phase 4.4 status](PHASE-4.4-STATUS.md) and [Phase 4.4 benchmarks](PHASE-4.4-BENCHMARKS.md).
+**Approval status.** The exact-reference configuration foundation is approved for continued development. Phase 4.2 implements admission and pinned input loading. Phase 4.3 implements two-sided competition and staged exact-reference proposals. Phase 4.4 implements authoritative financial commitment and bounded report publication. Phase 4.5 adds durable background execution and recovery. Phase 4.6 requires separate architectural review and authorization. The approved initial financial boundary is full exact one-to-one matching of eligible records. [Design](RECONCILIATION.md) · [Decisions](RECONCILIATION-DESIGN-DECISIONS.md) · [Invariants](RECONCILIATION-INVARIANTS.md) · [Phase status](PHASE-4-STATUS.md)
 
 ## Checkpoints
 
@@ -18,6 +18,8 @@
 Record each implementation checkpoint in the phase status before edits. Capture implementation and successful verification separately, including failure classes and outstanding evidence. Use staged enablement only after the relevant architecture gate. If volume or evidence assumptions fail, make and record the smallest necessary design change before broadening execution. Settlement grouping and fee handling remain separate proposed capabilities.
 
 ## Retained commercial gates
+
+The Phase 4.6 integration contract is in the [Phase 4.5 recovery guide](PHASE-4.5-RECOVERY.md#phase-46-integration). Phase 4.7 retains the 12/61/361-second active targets, the maximum-volume Horizon workload, shared-queue capacity and deployment rehearsal. [Phase 4.5 benchmarks](PHASE-4.5-BENCHMARKS.md)
 
 Phase 3 development closure leaves its existing release gates open. Track them through the [Phase 3.6 audit](PHASE-3.6-REVIEW.md#retained-release-gates) and [Phase 3.6.1 recovery report](PHASE-3.6.1-RECOVERY.md#retained-findings-and-release-gates).
 

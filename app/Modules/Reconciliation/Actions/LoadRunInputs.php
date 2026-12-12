@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Reconciliation\Actions;
 
 use App\Models\User;
+use App\Modules\Reconciliation\Execution\ExecutionPage;
 use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Models\ReconciliationRun;
 use App\Modules\Reconciliation\Queries\RunDetails;
@@ -28,7 +29,7 @@ final readonly class LoadRunInputs
     ) {}
 
     /** Load or finish at most one page. The caller cannot supply a side, cursor or record payload. */
-    public function execute(User $actor, int $runId): RunDetails
+    public function execute(User $actor, int $runId, ?ExecutionPage $page = null): RunDetails
     {
         return $this->authority->forRun($actor, $runId, function (ReconciliationRun $run, User $member): RunDetails {
             if ($run->stage !== RunStage::LoadingInputs || $run->financial_stage === FinancialStage::Cancelled) {
@@ -77,7 +78,7 @@ final readonly class LoadRunInputs
             $run->forceFill($changes)->save();
 
             return RunDetails::fromRun($run);
-        });
+        }, $page);
     }
 
     private function fail(ReconciliationRun $run, RunFailure $reason): RunDetails

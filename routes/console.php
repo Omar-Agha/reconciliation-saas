@@ -2,10 +2,12 @@
 
 use App\Modules\Ingestion\Parsing\ParserSpool;
 use App\Modules\Ingestion\Storage\PruneTemporaryUploads;
+use App\Modules\Reconciliation\Console\DispatchPendingReconciliations;
 use App\Modules\Transactions\Console\DispatchPendingNormalizations;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command(DispatchPendingNormalizations::class)->everyTenSeconds()->runInBackground();
+Schedule::command(DispatchPendingReconciliations::class)->everyTenSeconds()->runInBackground();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('ingestion:verify-pending')->everyMinute()->withoutOverlapping(3);

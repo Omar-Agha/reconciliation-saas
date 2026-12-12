@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Reconciliation\Actions;
 
 use App\Models\User;
+use App\Modules\Reconciliation\Execution\ExecutionPage;
 use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Matching\CandidateProof;
 use App\Modules\Reconciliation\Matching\CandidateSearch;
@@ -35,7 +36,7 @@ final readonly class AdvanceMatching
     ) {}
 
     /** Advance one bounded page or stage barrier without taking any financial action. */
-    public function execute(User $actor, int $runId): RunDetails
+    public function execute(User $actor, int $runId, ?ExecutionPage $page = null): RunDetails
     {
         return $this->authority->forRun($actor, $runId, function (ReconciliationRun $run, User $member): RunDetails {
             if ($run->stage !== RunStage::InputsLoaded || $run->financial_stage === FinancialStage::Cancelled) {
@@ -58,7 +59,7 @@ final readonly class AdvanceMatching
             };
 
             return RunDetails::fromRun($run);
-        });
+        }, $page);
     }
 
     private function searchPage(User $actor, ReconciliationRun $run, MatchingPolicy $policy): void

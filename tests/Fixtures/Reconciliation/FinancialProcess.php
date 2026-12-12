@@ -12,12 +12,12 @@ use Symfony\Component\Process\Process;
 
 final class FinancialProcess
 {
-    public static function worker(RunFixture $fixture, string $name, string $mode, int $id, ?User $actor = null): Process
+    public static function worker(RunFixture $fixture, string $name, string $mode, int $id, ?User $actor = null, ?string $requestId = null): Process
     {
         return new Process([
             PHP_BINARY, base_path('tests/Fixtures/Reconciliation/run-process.php'),
             $name, $mode, (string) ($actor ?? $fixture->actor)->id, (string) $fixture->organizationId,
-            (string) $id, (string) Str::uuid(),
+            (string) $id, $requestId ?? (string) Str::uuid(),
         ], base_path(), ['APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => 'reconciliation_test',
             'DB_URL' => '', 'QUEUE_CONNECTION' => 'sync', 'CACHE_STORE' => 'array'], timeout: 15);
     }

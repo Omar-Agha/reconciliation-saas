@@ -376,6 +376,8 @@ it('migrates populated revision-zero history atomically and refuses a rollback a
     $fixture = ApplyFixture::pair();
     $run = ApplyFixture::evaluated($fixture);
     $migration = require database_path('migrations/2026_12_12_001600_commit_reconciliation_decisions.php');
+    $execution = require database_path('migrations/2026_12_12_001700_queue_reconciliation_runs.php');
+    DB::transaction($execution->down(...));
     DB::transaction($migration->down(...));
     $fingerprint = static function (): string {
         $data = [];
@@ -421,10 +423,16 @@ it('migrates populated revision-zero history atomically and refuses a rollback a
         }
     }
 
+    DB::transaction($execution->up(...));
     ApplyFixture::applied($fixture, $run);
-    expect(fn () => DB::transaction($migration->down(...)))->toThrow(QueryException::class, 'retaining financial history')
-        ->and(DB::table('reconciliation_matches')->count())->toBe(1)
-        ->and(DB::table('reconciliation_match_participants')->count())->toBe(2);
+    DB::transaction($execution->down(...));
+    try {
+        expect(fn () => DB::transaction($migration->down(...)))->toThrow(QueryException::class, 'retaining financial history')
+            ->and(DB::table('reconciliation_matches')->count())->toBe(1)
+            ->and(DB::table('reconciliation_match_participants')->count())->toBe(2);
+    } finally {
+        DB::transaction($execution->up(...));
+    }
 });
 
 it('records secondary current reasons on both endpoints while applying eligibility precedence', function (): void {
