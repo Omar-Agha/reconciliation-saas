@@ -6,24 +6,24 @@ Transactions owns exact Money, canonical financial facts and their observations.
 
 ## Technology stack
 
-| Layer | Planned technology and responsibility |
-| --- | --- |
-| Application | Laravel and PHP for request handling, authentication, authorization, business workflows, and persistence. |
-| Public application | Inertia.js, Vue 3, TypeScript, and Tailwind CSS for marketing, authentication, registration, and organization onboarding. |
-| Operational interfaces | Separate Filament panels for customer operations and platform administration. |
-| Data and work execution | PostgreSQL for authoritative records, Redis for queues and cache, Laravel Queue for asynchronous work, Horizon for Redis queue supervision, and Laravel Scheduler for recurring tasks. |
-| Files | Laravel Storage with a private local disk for development and private S3-compatible object storage for production. |
-| Verification and deployment | Pest for automated tests and Docker for reproducible deployment. |
+| Layer                       | Planned technology and responsibility                                                                                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application                 | Laravel and PHP for request handling, authentication, authorization, business workflows, and persistence.                                                                              |
+| Public application          | Inertia.js, Vue 3, TypeScript, and Tailwind CSS for marketing, authentication, registration, and organization onboarding.                                                              |
+| Operational interfaces      | Separate Filament panels for customer operations and platform administration.                                                                                                          |
+| Data and work execution     | PostgreSQL for authoritative records, Redis for queues and cache, Laravel Queue for asynchronous work, Horizon for Redis queue supervision, and Laravel Scheduler for recurring tasks. |
+| Files                       | Laravel Storage with a private local disk for development and private S3-compatible object storage for production.                                                                     |
+| Verification and deployment | Pest for automated tests and Docker for reproducible deployment.                                                                                                                       |
 
 Phase 1 uses Laravel 13, Filament 5, Inertia 3, Vue 3, Vite 8, Tailwind 4, PostgreSQL 18, Redis 8, Horizon 5, and Pest 5. The dependency lockfiles capture versions and the PHP compatibility floor is 8.4.1. Predis supplies the Redis client on hosts without the PHP Redis extension. See [local setup](../README.md) for runtime requirements.
 
 ## Application interfaces
 
-| Surface | Responsibilities | Authorization boundary |
-| --- | --- | --- |
-| Public website | Landing page, product details, use cases, pricing, legal pages, registration, sign-in, and organization onboarding. | Public content is anonymous. Authenticated onboarding actions apply validation and account authorization. |
-| Customer panel | Organization settings, team management, data sources, imports, transactions, reconciliation rules and runs, match and exception review, reports, audit history, and subscriptions. | An active membership establishes the organization. Policies check the member’s role and the requested operation within that organization. |
-| Platform panel | Organization and account administration, plan and subscription administration, platform usage, failed job monitoring, operational health, and platform audit records. | Explicit platform permissions govern entry and operations. Platform roles grant access only to authorized platform metadata and actions. Tenant financial records remain governed by tenant authorization. |
+| Surface        | Responsibilities                                                                                                                                                                   | Authorization boundary                                                                                                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public website | Landing page, product details, use cases, pricing, legal pages, registration, sign-in, and organization onboarding.                                                                | Public content is anonymous. Authenticated onboarding actions apply validation and account authorization.                                                                                                  |
+| Customer panel | Organization settings, team management, data sources, imports, transactions, reconciliation rules and runs, match and exception review, reports, audit history, and subscriptions. | An active membership establishes the organization. Policies check the member’s role and the requested operation within that organization.                                                                  |
+| Platform panel | Organization and account administration, plan and subscription administration, platform usage, failed job monitoring, operational health, and platform audit records.              | Explicit platform permissions govern entry and operations. Platform roles grant access only to authorized platform metadata and actions. Tenant financial records remain governed by tenant authorization. |
 
 Controllers, Filament resources and actions, Livewire components, and Vue pages handle presentation, request validation, and response mapping. They call the application actions and permission checks used by other entry points. Route middleware, panel access checks, and server-side collection queries apply at their respective boundaries.
 
@@ -39,28 +39,28 @@ Invitations expire in seven days. The acceptance action checks the intended emai
 
 Platform authority comes from an explicit user flag set by `platform:grant-admin` for an existing verified account. `/admin` provides read-only organization, membership, and user views. `/admin/horizon` requires the same platform authority. Platform roles and queue context grant no tenant membership permissions.
 
-| PostgreSQL records | Relationships and constraints |
-| --- | --- |
-| `users`, `password_reset_tokens`, `sessions` | Accounts have unique normalized emails. Laravel tracks password resets by email and encrypted sessions by opaque session ID. |
-| `organizations`, `organization_memberships` | Membership links an account and organization. The role and generated owner key enforce valid membership states and exactly one committed owner. |
-| `organization_invitations` | Invitations reference their organization, inviter and, after acceptance, the accepting account. There is at most one open invitation per organization and email. |
-| `audit_events` | Histories link a user or an explicit system actor to a target identifier and, where applicable, an organization. Application actions append entries. |
-| `failed_jobs`, `migrations` | Laravel records failed jobs and tracks applied migration versions. Redis holds the active queue and Horizon metrics. |
+| PostgreSQL records                           | Relationships and constraints                                                                                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`, `password_reset_tokens`, `sessions` | Accounts have unique normalized emails. Laravel tracks password resets by email and encrypted sessions by opaque session ID.                                     |
+| `organizations`, `organization_memberships`  | Membership links an account and organization. The role and generated owner key enforce valid membership states and exactly one committed owner.                  |
+| `organization_invitations`                   | Invitations reference their organization, inviter and, after acceptance, the accepting account. There is at most one open invitation per organization and email. |
+| `audit_events`                               | Histories link a user or an explicit system actor to a target identifier and, where applicable, an organization. Application actions append entries.             |
+| `failed_jobs`, `migrations`                  | Laravel records failed jobs and tracks applied migration versions. Redis holds the active queue and Horizon metrics.                                             |
 
 ## Module ownership
 
-| Module | Owns | Main collaborations |
-| --- | --- | --- |
-| Identity and Access | User accounts, authentication, account lifecycle, and platform permissions. | Supplies authenticated identities to Tenancy and explicit platform permissions to administrative entry points. |
-| Tenancy | Organizations, invitations, membership lifecycle, tenant roles, and organization context. | Associates Identity and Access users with organizations and supplies tenant authorization to customer operations. |
-| Data Sources | Organization-owned source definitions and source configuration. | Supplies scoped source metadata to Ingestion and Reconciliation. |
-| Ingestion | Private source files, import batches, column mappings and templates, raw records, validation outcomes, and preparation. | Uses scoped Data Sources metadata and exposes prepared input to Transactions beginning in Phase 3. |
-| Transactions | Money and currency policy, transaction identity, canonical financial facts, observation outcomes and normalization executions. | Consumes exact Prepared Ingestion evidence, preserves row provenance and exposes bounded published inputs and eligibility. |
-| Reconciliation | Owns financial purposes, configurations, immutable versions, run checkpoints, staged findings, authoritative decisions, full claims and immutable report publication. | Uses Data Sources, Tenancy, Audit and the published Transactions contract. Later matching supplies authorized results to Exceptions and Reporting. |
-| Exceptions | Review items, classifications, investigation notes, and resolution workflow. | Reads reconciliation outcomes and calls authorized Reconciliation actions for financial decisions. |
-| Reporting | Tenant-scoped report generation, export formatting, and report access. | Reads authorized transaction, reconciliation, and exception results. |
-| Audit | Tenant and platform audit entry storage and query access. | Accepts actor, operation, scope, and evidence references from the action recording a decision. |
-| Billing | Plan definitions, subscription state, usage accounting, and entitlements. | Uses organization identifiers and usage events. Entry points apply plan checks before starting work, while financial invariants apply independently of plan. |
+| Module              | Owns                                                                                                                                                                  | Main collaborations                                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identity and Access | User accounts, authentication, account lifecycle, and platform permissions.                                                                                           | Supplies authenticated identities to Tenancy and explicit platform permissions to administrative entry points.                                               |
+| Tenancy             | Organizations, invitations, membership lifecycle, tenant roles, and organization context.                                                                             | Associates Identity and Access users with organizations and supplies tenant authorization to customer operations.                                            |
+| Data Sources        | Organization-owned source definitions and source configuration.                                                                                                       | Supplies scoped source metadata to Ingestion and Reconciliation.                                                                                             |
+| Ingestion           | Private source files, import batches, column mappings and templates, raw records, validation outcomes, and preparation.                                               | Uses scoped Data Sources metadata and exposes prepared input to Transactions beginning in Phase 3.                                                           |
+| Transactions        | Money and currency policy, transaction identity, canonical financial facts, observation outcomes and normalization executions.                                        | Consumes exact Prepared Ingestion evidence, preserves row provenance and exposes bounded published inputs and eligibility.                                   |
+| Reconciliation      | Owns financial purposes, configurations, immutable versions, run checkpoints, staged findings, authoritative decisions, full claims and immutable report publication. | Uses Data Sources, Tenancy, Audit and the published Transactions contract. Later matching supplies authorized results to Exceptions and Reporting.           |
+| Exceptions          | Review items, classifications, investigation notes, and resolution workflow.                                                                                          | Reads reconciliation outcomes and calls authorized Reconciliation actions for financial decisions.                                                           |
+| Reporting           | Tenant-scoped report generation, export formatting, and report access.                                                                                                | Reads authorized transaction, reconciliation, and exception results.                                                                                         |
+| Audit               | Tenant and platform audit entry storage and query access.                                                                                                             | Accepts actor, operation, scope, and evidence references from the action recording a decision.                                                               |
+| Billing             | Plan definitions, subscription state, usage accounting, and entitlements.                                                                                             | Uses organization identifiers and usage events. Entry points apply plan checks before starting work, while financial invariants apply independently of plan. |
 
 Reconciliation uses normalized transactions and explicit rules as inputs. Matching strategies live inside Reconciliation, with a clear distinction between candidate selection and committing allocations. Source formats, file parsing, Filament, and billing provider integrations stay outside the engine. A module that needs another module’s records uses a named query or action that preserves scope and ownership. Read paths can use scoped joins where useful and reviewable.
 
@@ -68,14 +68,14 @@ Reconciliation uses normalized transactions and explicit rules as inputs. Matchi
 
 The following paths describe implemented and future ownership. `app/Modules/` currently contains `IdentityAccess`, `Tenancy`, `Audit`, `DataSources`, `Ingestion`, `Transactions`, and `Reconciliation`.
 
-| Path | Contents |
-| --- | --- |
-| `app/Modules/<Module>/` | Business code organized by ownership, including actions, models, value objects, policies, jobs, and events where needed. |
-| `app/Models/User.php` | Shared Laravel identity model used by the public web guard and both Filament panels. |
-| `app/Http/`, `routes/`, `resources/js/` | HTTP entry points and middleware, route definitions, and the public Inertia frontend. |
-| `app/Filament/Customer/`, `app/Filament/Platform/`, `app/Providers/Filament/` | Panel resources, pages, and providers with explicit registration boundaries. |
-| `database/migrations/`, `database/factories/`, `database/seeders/` | Versioned schema and synthetic development fixtures using Laravel conventions. |
-| `tests/Feature/`, `tests/Unit/` | Tests grouped by module or entry point. Production database constraints and concurrency behavior are tested on PostgreSQL. |
+| Path                                                                          | Contents                                                                                                                   |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `app/Modules/<Module>/`                                                       | Business code organized by ownership, including actions, models, value objects, policies, jobs, and events where needed.   |
+| `app/Models/User.php`                                                         | Shared Laravel identity model used by the public web guard and both Filament panels.                                       |
+| `app/Http/`, `routes/`, `resources/js/`                                       | HTTP entry points and middleware, route definitions, and the public Inertia frontend.                                      |
+| `app/Filament/Customer/`, `app/Filament/Platform/`, `app/Providers/Filament/` | Panel resources, pages, and providers with explicit registration boundaries.                                               |
+| `database/migrations/`, `database/factories/`, `database/seeders/`            | Versioned schema and synthetic development fixtures using Laravel conventions.                                             |
+| `tests/Feature/`, `tests/Unit/`                                               | Tests grouped by module or entry point. Production database constraints and concurrency behavior are tested on PostgreSQL. |
 
 Use focused, typed actions for workflows and value objects for domain concepts with validation or arithmetic. Use backed PHP enums for stable states and protect state transitions in the owning module. Use Eloquent where it fits. Encapsulate repeated queries or business rules when doing so preserves a meaningful boundary. Use database transactions and constraints where consistency depends on multiple records or concurrent execution.
 

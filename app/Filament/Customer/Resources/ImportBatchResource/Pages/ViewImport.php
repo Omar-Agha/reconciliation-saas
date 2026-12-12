@@ -152,8 +152,24 @@ final class ViewImport extends ViewRecord
         $admission = $batch->status === ImportBatchStatus::Prepared ? NormalizationActions::admission($batch->id) : null;
         $run = $admission?->executionId === null ? null : NormalizationActions::run($admission->executionId);
 
-        return compact('batch', 'raw', 'rows', 'history', 'admission', 'run', 'blocking', 'parserMetadata', 'parserConfig',
-            'publication', 'publications', 'previous', 'preview', 'previewMetadata', 'layoutChanged', 'reprocessing');
+        return compact(
+            'batch',
+            'raw',
+            'rows',
+            'history',
+            'admission',
+            'run',
+            'blocking',
+            'parserMetadata',
+            'parserConfig',
+            'publication',
+            'publications',
+            'previous',
+            'preview',
+            'previewMetadata',
+            'layoutChanged',
+            'reprocessing'
+        );
     }
 
     private function parseAction(): Action
@@ -183,10 +199,13 @@ final class ViewImport extends ViewRecord
             })
             ->schema([
                 $csv ? Select::make('delimiter')->label(__('Delimiter'))->required()->options([
-                    ',' => __('Comma (,)'), ';' => __('Semicolon (;)'), 'tab' => __('Tab'),
+                    ',' => __('Comma (,)'),
+                    ';' => __('Semicolon (;)'),
+                    'tab' => __('Tab'),
                 ])->helperText(fn (): string => $this->dialectHints())
                     : Select::make('worksheet')->label(__('Worksheet'))->required()->options(fn (): array => array_combine(
-                        $this->setup['worksheets'] ?? [], $this->setup['worksheets'] ?? [],
+                        $this->setup['worksheets'] ?? [],
+                        $this->setup['worksheets'] ?? [],
                     )),
                 TextInput::make('header')->label(__('Header row number'))->numeric()->integer()->minValue(1)->required()
                     ->helperText($csv

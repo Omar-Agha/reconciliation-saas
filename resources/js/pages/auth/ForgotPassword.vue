@@ -10,12 +10,30 @@ const form = useForm({ email: '' });
 
 <template>
     <FormCard :title="copy.resetPassword" :description="copy.resetLinkHelp">
-        <form class="space-y-4" @submit.prevent="form.post(links.forgotPassword)">
-            <FormField id="email" v-model="form.email" :label="copy.email" type="email" autocomplete="username" :error="form.errors.email" />
-            <button type="submit" class="button button-primary w-full" :disabled="form.processing">
+        <form
+            class="space-y-4"
+            @submit.prevent="form.post(links.forgotPassword)"
+        >
+            <FormField
+                id="email"
+                v-model="form.email"
+                :label="copy.email"
+                type="email"
+                autocomplete="username"
+                :error="form.errors.email"
+            />
+            <button
+                type="submit"
+                class="button button-primary w-full"
+                :disabled="form.processing"
+            >
                 {{ form.processing ? copy.working : copy.sendResetLink }}
             </button>
         </form>
-        <p class="mt-5 text-sm"><Link :href="links.login" class="text-link">{{ copy.backToLogin }}</Link></p>
+        <p class="mt-5 text-sm">
+            <Link :href="links.login" class="text-link">{{
+                copy.backToLogin
+            }}</Link>
+        </p>
     </FormCard>
 </template>

@@ -15,21 +15,51 @@ function submit() {
 <template>
     <FormCard :title="copy.login" :description="copy.loginHelp">
         <form class="space-y-4" @submit.prevent="submit">
-            <FormField id="email" v-model="form.email" :label="copy.email" type="email" autocomplete="username" :error="form.errors.email" />
-            <FormField id="password" v-model="form.password" :label="copy.password" type="password" autocomplete="current-password" :error="form.errors.password" />
-            <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <FormField
+                id="email"
+                v-model="form.email"
+                :label="copy.email"
+                type="email"
+                autocomplete="username"
+                :error="form.errors.email"
+            />
+            <FormField
+                id="password"
+                v-model="form.password"
+                :label="copy.password"
+                type="password"
+                autocomplete="current-password"
+                :error="form.errors.password"
+            />
+            <div
+                class="flex flex-wrap items-center justify-between gap-3 text-sm"
+            >
                 <label class="flex min-h-9 items-center gap-2">
-                    <input v-model="form.remember" type="checkbox" name="remember" class="size-4 accent-brand">
+                    <input
+                        v-model="form.remember"
+                        type="checkbox"
+                        name="remember"
+                        class="size-4 accent-brand"
+                    />
                     {{ copy.rememberMe }}
                 </label>
-                <Link :href="links.forgotPassword" class="text-link">{{ copy.forgotPassword }}</Link>
+                <Link :href="links.forgotPassword" class="text-link">{{
+                    copy.forgotPassword
+                }}</Link>
             </div>
-            <button type="submit" class="button button-primary w-full" :disabled="form.processing">
+            <button
+                type="submit"
+                class="button button-primary w-full"
+                :disabled="form.processing"
+            >
                 {{ form.processing ? copy.working : copy.login }}
             </button>
         </form>
         <p class="mt-5 text-sm text-slate-600">
-            {{ copy.needAccount }} <Link :href="links.register" class="text-link">{{ copy.register }}</Link>
+            {{ copy.needAccount }}
+            <Link :href="links.register" class="text-link">{{
+                copy.register
+            }}</Link>
         </p>
     </FormCard>
 </template>

@@ -4,12 +4,12 @@
 
 Customer workflow complete and ready for architectural review and manual customer acceptance. Started on main at approved backend commit aeb02c366bf980c644b69355de357064c99505c6. Inherited 351 PostgreSQL tests and 2,860 assertions. The unrelated AGENTS.md and Horizon and bootstrap provider changes have combined diff SHA-256 bdd48b3a229a8d0f3fa36a2fdda1b5e84c2ead9f3fd10240b8b203af813bb646.
 
-| Unit | Implementation | Verification |
-| --- | --- | --- |
-| Customer admission and recovery | Added confirmation and recovery actions using the existing application service. | Five scoped Livewire and authorization tests passed with 47 assertions. |
-| Status and publication history | Added scoped publication pagination, exact-revision previews, and persisted request status. | Chrome verified waiting, active and completed states through Horizon, and the original publication and diagnostics. |
-| Browser acceptance and local procedure | Documented isolated acceptance, safe activation and Import 49 instructions. | Chrome completed the synthetic workbook, recovery and browser security cases, with light and 390 px Arabic RTL dark screenshots. |
-| Regression and review | Completed scope, cleanup and local activation documentation. | Focused and full PostgreSQL regression, static checks and frontend checks passed. |
+| Unit                                   | Implementation                                                                              | Verification                                                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Customer admission and recovery        | Added confirmation and recovery actions using the existing application service.             | Five scoped Livewire and authorization tests passed with 47 assertions.                                                          |
+| Status and publication history         | Added scoped publication pagination, exact-revision previews, and persisted request status. | Chrome verified waiting, active and completed states through Horizon, and the original publication and diagnostics.              |
+| Browser acceptance and local procedure | Documented isolated acceptance, safe activation and Import 49 instructions.                 | Chrome completed the synthetic workbook, recovery and browser security cases, with light and 390 px Arabic RTL dark screenshots. |
+| Regression and review                  | Completed scope, cleanup and local activation documentation.                                | Focused and full PostgreSQL regression, static checks and frontend checks passed.                                                |
 
 ## Customer integration
 
@@ -52,12 +52,12 @@ The screenshot bundle includes eligible guidance, confirmation, waiting or activ
 
 Counts include request authentication, tenant resolution, Filament actions and the existing import and validation sections.
 
-| Captured request | PostgreSQL statements |
-| --- | ---: |
-| Eligible import detail, full request | 107 |
-| Active reprocessing poll, Livewire refresh | 43 |
-| Completion refresh with publication history, Livewire | 70 |
-| Exact historical publication preview, full request | 96 |
+| Captured request                                      | PostgreSQL statements |
+| ----------------------------------------------------- | --------------------: |
+| Eligible import detail, full request                  |                   107 |
+| Active reprocessing poll, Livewire refresh            |                    43 |
+| Completion refresh with publication history, Livewire |                    70 |
+| Exact historical publication preview, full request    |                    96 |
 
 Publication history and source rows use scoped queries and bounded pages. The existing per-request tenancy and action-rendering overhead remains a Phase 3.6 measurement target. The inherited 680 ms normalization page-write p95 against the 250 ms target and all production release gates remain open.
 

@@ -11,13 +11,28 @@ const form = useForm({});
 <template>
     <FormCard :title="copy.verifyEmail">
         <p class="text-sm leading-6 text-slate-600">
-            {{ copy.verificationInstructions }} <bdi class="font-semibold text-ink">{{ page.props.auth.user?.email }}</bdi> {{ copy.verificationNext }}
+            {{ copy.verificationInstructions }}
+            <bdi class="font-semibold text-ink">{{
+                page.props.auth.user?.email
+            }}</bdi>
+            {{ copy.verificationNext }}
         </p>
-        <form class="mt-5" @submit.prevent="form.post(links.resendVerification)">
-            <button type="submit" class="button button-primary" :disabled="form.processing">
+        <form
+            class="mt-5"
+            @submit.prevent="form.post(links.resendVerification)"
+        >
+            <button
+                type="submit"
+                class="button button-primary"
+                :disabled="form.processing"
+            >
                 {{ form.processing ? copy.working : copy.resendVerification }}
             </button>
         </form>
-        <p class="mt-5 text-sm"><Link :href="links.account" class="text-link">{{ copy.changeEmail }}</Link></p>
+        <p class="mt-5 text-sm">
+            <Link :href="links.account" class="text-link">{{
+                copy.changeEmail
+            }}</Link>
+        </p>
     </FormCard>
 </template>

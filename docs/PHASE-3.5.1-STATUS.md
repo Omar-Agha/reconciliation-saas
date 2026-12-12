@@ -4,12 +4,12 @@
 
 2026-12-05. Started at approved checkpoint `d31c6fda556fb4388c2a901aff355680afd0c365` on `main`. Inherited 324 PostgreSQL tests and 2,521 assertions. The unrelated `AGENTS.md`, `app/Providers/HorizonServiceProvider.php` and `bootstrap/providers.php` changes have a combined diff SHA-256 of `bdd48b3a229a8d0f3fa36a2fdda1b5e84c2ead9f3fd10240b8b203af813bb646`.
 
-| Unit | Implementation | Verification |
-| --- | --- | --- |
-| Review parser and recovery boundaries | Traced CSV and XLSX decoding, batch publication, validation foreign keys and retry. | Confirmed the historical extra row and matched the actual development import by checksum. |
-| Versioned empty-row handling | Pinned v2 for new parsing requests, retained v1 and added bounded scan metadata. | Parser fixtures and PostgreSQL verified classification, limits, original bytes, exact positions, legacy immutability, Prepared replay and normalization counts. |
+| Unit                                              | Implementation                                                                                                             | Verification                                                                                                                                                              |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Review parser and recovery boundaries             | Traced CSV and XLSX decoding, batch publication, validation foreign keys and retry.                                        | Confirmed the historical extra row and matched the actual development import by checksum.                                                                                 |
+| Versioned empty-row handling                      | Pinned v2 for new parsing requests, retained v1 and added bounded scan metadata.                                           | Parser fixtures and PostgreSQL verified classification, limits, original bytes, exact positions, legacy immutability, Prepared replay and normalization counts.           |
 | Diagnostics, corrected file and identity guidance | Added current diagnostic summaries, source preview indicators, a scoped corrected upload, and English and Arabic guidance. | Filament and Livewire verified role and tenant boundaries, stale submissions, truncation, duplicate upload and original evidence. Chrome verified the customer workflows. |
-| Browser and candidate quality | Used the actual workbook and an equivalent synthetic workbook with supported amounts. | Browser, focused suites, full PostgreSQL regression, static checks and frontend checks passed. |
+| Browser and candidate quality                     | Used the actual workbook and an equivalent synthetic workbook with supported amounts.                                      | Browser, focused suites, full PostgreSQL regression, static checks and frontend checks passed.                                                                            |
 
 Phase 3.6 and the inherited release gates remain open.
 

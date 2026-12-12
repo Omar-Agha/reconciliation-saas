@@ -6,13 +6,13 @@
 
 ## Units and verification
 
-| Unit | Implementation | Verification |
-| --- | --- | --- |
-| Review baseline and application boundaries | Reviewed existing customer Filament pages, Ingestion permission and evidence routes, tenant context, exact Money, and Transactions admission, retry and publication boundaries. | Approved HEAD and unrelated changes confirmed. |
+| Unit                                       | Implementation                                                                                                                                                                                             | Verification                                                                                                                                                                                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Review baseline and application boundaries | Reviewed existing customer Filament pages, Ingestion permission and evidence routes, tenant context, exact Money, and Transactions admission, retry and publication boundaries.                            | Approved HEAD and unrelated changes confirmed.                                                                                                                                                                                     |
 | Source registration and Prepared admission | Added role-aware source contract projection, Data Source registration with structured assurance, and a shared Prepared input verifier. Added the Prepared Normalize dialog and existing-service admission. | Filament verified authorized registration, role denial, explicit assurance, exact evidence pins, existing executions and stale and forged arguments. Chrome registered both modes and prepared and admitted CSV through the panel. |
-| Run status, history and retry | Added the run resource, separate Prepared status, committed outcome progress, publication summary and links to blocking runs. | PostgreSQL and Filament verified unpublished finalization, source ordering, role and membership checks, stale retry and archived-source recovery. Chrome verified waiting, processing, failure, blocked follower and recovery. |
-| Published transactions, lineage and issues | Added the catalog, filters, exact financial detail, accepted lineage and issue views. | PostgreSQL and Chrome verified a compatible overlap, conflict and rejection outcomes, published hold visibility, exact monetary display, canonical and observation pagination, evidence permissions, and Arabic RTL. |
-| Browser, regression and documentation | Added English and Arabic workflow translations, focused regression coverage, published access and query documentation, and representative browser screenshots. | Chrome scenarios and request profiling completed. Focused customer checks and integration passed. The full PostgreSQL candidate regression passed after the list-query fix. |
+| Run status, history and retry              | Added the run resource, separate Prepared status, committed outcome progress, publication summary and links to blocking runs.                                                                              | PostgreSQL and Filament verified unpublished finalization, source ordering, role and membership checks, stale retry and archived-source recovery. Chrome verified waiting, processing, failure, blocked follower and recovery.     |
+| Published transactions, lineage and issues | Added the catalog, filters, exact financial detail, accepted lineage and issue views.                                                                                                                      | PostgreSQL and Chrome verified a compatible overlap, conflict and rejection outcomes, published hold visibility, exact monetary display, canonical and observation pagination, evidence permissions, and Arabic RTL.               |
+| Browser, regression and documentation      | Added English and Arabic workflow translations, focused regression coverage, published access and query documentation, and representative browser screenshots.                                             | Chrome scenarios and request profiling completed. Focused customer checks and integration passed. The full PostgreSQL candidate regression passed after the list-query fix.                                                        |
 
 ## Browser verification
 
@@ -32,14 +32,14 @@ Earlier browser attempts stored three synthetic originals on the shared local fi
 
 Measured actual Chrome requests and inspected PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` on an isolated dataset of about 212 canonicals. The stable catalog cursor uses civil date and transaction ID. Run history uses request time and execution ID. Accepted lineage and issues use observation ID with 15 visible rows and one sentinel row. The catalog query selected a 16-row first page in 0.953 ms in one replay. The accepted-overlap filter used a semi join and the observation outcome index, returned one distinct row and took 0.770 ms in the same replay. The existing scoped execution indexes and hold indexes were available. Small fixture plans chose sequential scans and bounded sorts in some branches. These timings describe the fixture and do not establish capacity for large tenants or hot histories.
 
-| Request | Before | After | Transactions SQL after |
-| --- | ---: | ---: | ---: |
-| Catalog, 15 visible records | 169 | 49 | 1 |
-| Catalog, overlap filter | 65 | 57 | 1 |
-| Transaction detail with lineage | 52 | 52 | 5 |
-| Run history | 73 | 49 | 1 |
-| Run detail with published issues | 71 | 71 | 7 |
-| Prepared import with published run | 154 | 123 | 12 |
+| Request                            | Before | After | Transactions SQL after |
+| ---------------------------------- | -----: | ----: | ---------------------: |
+| Catalog, 15 visible records        |    169 |    49 |                      1 |
+| Catalog, overlap filter            |     65 |    57 |                      1 |
+| Transaction detail with lineage    |     52 |    52 |                      5 |
+| Run history                        |     73 |    49 |                      1 |
+| Run detail with published issues   |     71 |    71 |                      7 |
+| Prepared import with published run |    154 |   123 |                     12 |
 
 Counts include the customer panel shell and membership checks. Replacing generic per-row View actions with navigation to independently authorized detail routes eliminated repeated authorization queries for each displayed row. Prioritizing the existing run lookup and using the direct scoped execution reference for retry reduced Prepared page overhead. The remaining fixed Prepared request overhead is measurable and can be evaluated with active polling and heavier histories in Phase 3.6. No migration or additional index was introduced.
 

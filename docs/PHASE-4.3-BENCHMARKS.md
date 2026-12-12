@@ -10,18 +10,18 @@ The first pass tested the projection correction and an earlier candidate-query s
 
 Run the original `8159bbc` and revised `PublishedInputs::page` implementations against the same source cutoff, filters and cursor. Compare serialized result digests for every call. All checked digests agreed. Sample both sources on warm first and 80th-percentile cursor pages, three calls of each edition per page. Output includes exact unit, instant, reference ambiguity, winners and provenance and exclusion flags. PostgreSQL measurements below use `EXPLAIN (ANALYZE, BUFFERS)` after the repeated reads. The application measures the full authorized call separately.
 
-| Catalog and page, 128 rows | Original server ms and shared hits | Revised server ms and shared hits | Application median ms, original → revised |
-| --- | ---: | ---: | ---: |
-| 10,000 stable left, first | 4.508 / 1,614 | 3.420 / 1,433 | 17.778 → 15.333 |
-| 10,000 stable left, deep | 5.563 / 2,114 | 3.822 / 2,186 | 14.019 → 15.845 |
-| 10,000 stable right, first | 6.538 / 1,775 | 3.459 / 1,436 | 14.210 → 21.685 |
-| 10,000 stable right, deep | 5.163 / 2,124 | 5.473 / 2,187 | 24.827 → 23.571 |
-| Populated catalog, hot 1,000 left, first | 9.036 / 5,894 | 3.015 / 2,455 | 33.941 → 22.183 |
-| Populated catalog, hot 1,000 left, deep | 13.456 / 8,916 | 3.040 / 2,724 | 24.970 → 23.306 |
-| Populated catalog, selective hot 1,000 right, first | 1,367.920 / 2,630,686 | 3.534 / 1,438 | 1,192.791 → 24.403 |
-| Populated catalog, selective hot 1,000 right, deep | 1,341.435 / 2,631,436 | 3.704 / 2,200 | 1,169.229 → 26.318 |
-| Populated catalog, row fallback right, first | 5.358 / 1,433 | 3.110 / 1,433 | 15.196 → 16.857 |
-| Populated catalog, row fallback right, deep | 3.996 / 1,931 | 3.002 / 1,931 | 17.681 → 14.851 |
+| Catalog and page, 128 rows                          | Original server ms and shared hits | Revised server ms and shared hits | Application median ms, original → revised |
+| --------------------------------------------------- | ---------------------------------: | --------------------------------: | ----------------------------------------: |
+| 10,000 stable left, first                           |                      4.508 / 1,614 |                     3.420 / 1,433 |                           17.778 → 15.333 |
+| 10,000 stable left, deep                            |                      5.563 / 2,114 |                     3.822 / 2,186 |                           14.019 → 15.845 |
+| 10,000 stable right, first                          |                      6.538 / 1,775 |                     3.459 / 1,436 |                           14.210 → 21.685 |
+| 10,000 stable right, deep                           |                      5.163 / 2,124 |                     5.473 / 2,187 |                           24.827 → 23.571 |
+| Populated catalog, hot 1,000 left, first            |                      9.036 / 5,894 |                     3.015 / 2,455 |                           33.941 → 22.183 |
+| Populated catalog, hot 1,000 left, deep             |                     13.456 / 8,916 |                     3.040 / 2,724 |                           24.970 → 23.306 |
+| Populated catalog, selective hot 1,000 right, first |              1,367.920 / 2,630,686 |                     3.534 / 1,438 |                        1,192.791 → 24.403 |
+| Populated catalog, selective hot 1,000 right, deep  |              1,341.435 / 2,631,436 |                     3.704 / 2,200 |                        1,169.229 → 26.318 |
+| Populated catalog, row fallback right, first        |                      5.358 / 1,433 |                     3.110 / 1,433 |                           15.196 → 16.857 |
+| Populated catalog, row fallback right, deep         |                      3.996 / 1,931 |                     3.002 / 1,931 |                           17.681 → 14.851 |
 
 The slow original plan used `import_rows_validation_revision` through the reference and instant projections before probing observations. It visited about 2,012 import rows on each of 128 loops in each projection. The revised plan first takes the keyed canonical `LIMIT`, then traverses through the accepted observation predicates and joins exact import-row identity for provenance. On the slow right-hand shape, the reference path reached one import row per loop and the instant path reached none for this fixture. Deep canonical selection used `transaction_tenant_date` and first-page selection used `transaction_source_date`. The new projection uses the same snapshot and evidence predicates in one statement. Planner settings and integrity constraints stayed active. Phase 4.2 had previously measured 1,272.294 ms and 1,824,085 hits in the same adverse join order.
 
@@ -31,32 +31,32 @@ Timings in a favorable original plan remain in the same range, including small r
 
 Elapsed values are seconds. Rows labeled proposals and discrepancies count endpoints. The signed delta lives on one side of each discrepancy.
 
-| Workload per source | Admit | Load | Begin search | Structural search | Evaluate and seal | Total | Future whole-engine target | Remaining budget |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,000 hot, shared host | 0.096 | 0.978 | 0.025 | 2.303 | 3.407 | 6.809 | 12 | 5.191 |
-| 1,000 row fallback, shared host | 0.049 | 0.869 | 0.014 | 2.546 | 3.636 | 7.114 | 12 | 4.886 |
-| 10,000 stable, shared host | 0.055 | 9.378 | 0.018 | 27.633 | 11.880 | 48.964 | 61 | 12.036 |
+| Workload per source             | Admit |  Load | Begin search | Structural search | Evaluate and seal |  Total | Future whole-engine target | Remaining budget |
+| ------------------------------- | ----: | ----: | -----------: | ----------------: | ----------------: | -----: | -------------------------: | ---------------: |
+| 1,000 hot, shared host          | 0.096 | 0.978 |        0.025 |             2.303 |             3.407 |  6.809 |                         12 |            5.191 |
+| 1,000 row fallback, shared host | 0.049 | 0.869 |        0.014 |             2.546 |             3.636 |  7.114 |                         12 |            4.886 |
+| 10,000 stable, shared host      | 0.055 | 9.378 |        0.018 |            27.633 |            11.880 | 48.964 |                         61 |           12.036 |
 
 The 10,000 case yielded 17,052 proposal, 948 discrepancy and 2,000 unmatched endpoints. The hot run yielded 1,450 proposal, 80 discrepancy, 300 incomplete and 170 unmatched endpoints. The row-fallback run yielded 1,000 ineligible, 900 ambiguous and 100 unmatched endpoints. None of these workloads reached Apply or Finalize.
 
-| Workload | Load p50 / p95 / max ms | Search p50 / p95 / max ms | Evaluation p50 / p95 / max ms |
-| --- | ---: | ---: | ---: |
-| 1,000 hot | 55.279 / 104.475 / 104.475 | 69.820 / 97.813 / 102.540 | 86.537 / 140.521 / 619.162 |
-| 1,000 row fallback | 52.276 / 73.590 / 73.590 | 72.968 / 128.057 / 180.349 | 110.354 / 223.285 / 240.711 |
-| 10,000 stable | 53.170 / 96.064 / 267.884 | 75.445 / 155.347 / 640.113 | 35.136 / 55.944 / 102.292 |
+| Workload           |    Load p50 / p95 / max ms |  Search p50 / p95 / max ms | Evaluation p50 / p95 / max ms |
+| ------------------ | -------------------------: | -------------------------: | ----------------------------: |
+| 1,000 hot          | 55.279 / 104.475 / 104.475 |  69.820 / 97.813 / 102.540 |    86.537 / 140.521 / 619.162 |
+| 1,000 row fallback |   52.276 / 73.590 / 73.590 | 72.968 / 128.057 / 180.349 |   110.354 / 223.285 / 240.711 |
+| 10,000 stable      |  53.170 / 96.064 / 267.884 | 75.445 / 155.347 / 640.113 |     35.136 / 55.944 / 102.292 |
 
-| Operation | Statements | 1,000 hot p95 ms | 1,000 row fallback p95 ms | 10,000 stable p95 ms |
-| --- | ---: | ---: | ---: | ---: |
-| Admission | 22 | 95.562 elapsed | 49.114 elapsed | 54.744 elapsed |
-| Load page | 11 | 104.475 elapsed | 73.590 elapsed | 96.064 elapsed |
-| Start search | 8 | 25.380 elapsed | 13.723 elapsed | 18.304 elapsed |
-| Search page | 14–15 | 97.813 elapsed | 128.057 elapsed | 155.347 elapsed |
-| Historical competition SQL | 1 per keyed page | 13.240 | 7.030 | 9.400 |
-| Finding insert SQL | 1 per nonempty page | 52.580 | 57.120 | 73.930 |
-| Search checkpoint and transition SQL | 1 per page | 4.650 | 5.610 | 11.850 |
-| Evaluation page | 11 in the fixtures | 140.521 elapsed | 223.285 elapsed | 55.944 elapsed |
-| Finding update SQL | 1 per nonempty page | 15.390 | 18.360 | 21.360 |
-| Evaluation checkpoint and transition SQL | 1 per page | 8.370 | 10.860 | 4.380 |
+| Operation                                |          Statements | 1,000 hot p95 ms | 1,000 row fallback p95 ms | 10,000 stable p95 ms |
+| ---------------------------------------- | ------------------: | ---------------: | ------------------------: | -------------------: |
+| Admission                                |                  22 |   95.562 elapsed |            49.114 elapsed |       54.744 elapsed |
+| Load page                                |                  11 |  104.475 elapsed |            73.590 elapsed |       96.064 elapsed |
+| Start search                             |                   8 |   25.380 elapsed |            13.723 elapsed |       18.304 elapsed |
+| Search page                              |               14–15 |   97.813 elapsed |           128.057 elapsed |      155.347 elapsed |
+| Historical competition SQL               |    1 per keyed page |           13.240 |                     7.030 |                9.400 |
+| Finding insert SQL                       | 1 per nonempty page |           52.580 |                    57.120 |               73.930 |
+| Search checkpoint and transition SQL     |          1 per page |            4.650 |                     5.610 |               11.850 |
+| Evaluation page                          |  11 in the fixtures |  140.521 elapsed |           223.285 elapsed |       55.944 elapsed |
+| Finding update SQL                       | 1 per nonempty page |           15.390 |                    18.360 |               21.360 |
+| Evaluation checkpoint and transition SQL |          1 per page |            8.370 |                    10.860 |                4.380 |
 
 Search-to-evaluation and evaluated transitions commit with the last page. Page quantiles include those calls. Probe and write timings are SQL event durations within the elapsed page, so their quantiles cannot be added.
 
@@ -70,19 +70,19 @@ The quieter exploratory pass recorded 0.561 s and 0.591 s input loading at 1,000
 
 An independent workload used 1,000 published records per source, 80% with an opposite-side reference absent, 30 right-side published conflicts, and 50 structurally relevant right-side records dated one day beyond the right report cutoff. The admitted run had 1,000 left and 950 right inputs. Both iterations returned the same 1,650 unmatched, 30 ineligible, 30 ambiguous, 226 proposal and 14 discrepancy endpoints. All 50 out-of-scope competitors were represented by boundary flags on the left findings and stayed outside the 1,950 admitted outcomes.
 
-| Equivalent run | Admit / load / begin / search / evaluate s | Total s | Remaining from 12 s | Probe SQL p95 ms | Slow sample EXPLAIN ms / shared hits |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| First, shared host | 0.047 / 1.047 / 0.016 / 1.614 / 1.676 | 4.400 | 7.600 | 6.630 | 1.018 / 271 |
-| Repeat, populated catalog | 0.044 / 0.754 / 0.011 / 1.139 / 1.377 | 3.325 | 8.675 | 3.960 | 0.934 / 258 |
+| Equivalent run            | Admit / load / begin / search / evaluate s | Total s | Remaining from 12 s | Probe SQL p95 ms | Slow sample EXPLAIN ms / shared hits |
+| ------------------------- | -----------------------------------------: | ------: | ------------------: | ---------------: | -----------------------------------: |
+| First, shared host        |      0.047 / 1.047 / 0.016 / 1.614 / 1.676 |   4.400 |               7.600 |            6.630 |                          1.018 / 271 |
+| Repeat, populated catalog |      0.044 / 0.754 / 0.011 / 1.139 / 1.377 |   3.325 |               8.675 |            3.960 |                          0.934 / 258 |
 
 The repeat also reproduced the original slow projection against both source sides. The old deep right page used 2,238.955 ms and 3,693,333 shared hits. The revised deep page used 2.738 ms and 1,301 hits with the same digest. The first fixture and the repeated populated fixture use equivalent inputs and different source identities.
 
 A further A/B comparison ran the complete input loader with either edition in a separate PHP process against the same source IDs and pinned filter dates. By this point PostgreSQL statistics and caches had warmed and the original projection selected favorable plans. The complete input record digests, excluding only the new run ID, agreed for both workloads.
 
-| Pinned scope replay | Original total ms | Revised total ms | Original → revised p95 page ms | SQL per page in both |
-| --- | ---: | ---: | ---: | ---: |
-| Boundary workload, 1,000 left and 950 right | 717.637 | 756.253 | 65.832 → 85.487 | 11 |
-| Stable workload, 10,000 per source | 7,630.445 | 7,432.997 | 68.962 → 56.298 | 11 |
+| Pinned scope replay                         | Original total ms | Revised total ms | Original → revised p95 page ms | SQL per page in both |
+| ------------------------------------------- | ----------------: | ---------------: | -----------------------------: | -------------------: |
+| Boundary workload, 1,000 left and 950 right |           717.637 |          756.253 |                65.832 → 85.487 |                   11 |
+| Stable workload, 10,000 per source          |         7,630.445 |        7,432.997 |                68.962 → 56.298 |                   11 |
 
 ## Deliberate lock contention
 
@@ -92,14 +92,14 @@ A separate independent process attempted to advance the same run held under a `F
 
 Both sides reached the actual 100,000-record run limit and the run sealed 200,000 findings through the normal application actions. Fixture preparation took 188.011 s. For this volume only, the fixture prepared CSVs in 10,000-row shards, then bulk-populated the synthetic canonical and origin observations and published their executions using existing PostgreSQL constraints. Input loading, search, reciprocal evaluation and findings used the same production paths as the smaller fixtures. The timing overlapped other local test and benchmark work. It measures the stable broad workload once.
 
-| Stage | Elapsed s | Calls | Statements per call | Page p50 / p95 / max ms |
-| --- | ---: | ---: | ---: | ---: |
-| Admission | 0.048 | 1 | 22 | 48.318 / 48.318 / 48.318 |
-| Input loading | 86.583 | 1,576 | 11 | 51.438 / 79.114 / 373.028 |
-| Begin search | 0.011 | 1 | 8 | 11.450 / 11.450 / 11.450 |
-| Structural search and seal | 183.617 | 3,126 | 14–15 | 54.832 / 84.550 / 374.012 |
-| Evaluation and seal | 80.929 | 3,126 | 11 | 25.061 / 32.303 / 307.334 |
-| Total | 351.189 | | | |
+| Stage                      | Elapsed s | Calls | Statements per call |   Page p50 / p95 / max ms |
+| -------------------------- | --------: | ----: | ------------------: | ------------------------: |
+| Admission                  |     0.048 |     1 |                  22 |  48.318 / 48.318 / 48.318 |
+| Input loading              |    86.583 | 1,576 |                  11 | 51.438 / 79.114 / 373.028 |
+| Begin search               |     0.011 |     1 |                   8 |  11.450 / 11.450 / 11.450 |
+| Structural search and seal |   183.617 | 3,126 |               14–15 | 54.832 / 84.550 / 374.012 |
+| Evaluation and seal        |    80.929 | 3,126 |                  11 | 25.061 / 32.303 / 307.334 |
+| Total                      |   351.189 |       |                     |                           |
 
 The 361 s whole-engine target leaves 9.811 s after the measured stages. Apply and Finalize still need a capacity budget. Search spent 6.100 ms p95 on the probe SQL, 45.540 ms on the finding insert and 6.930 ms on the checkpoint. Evaluation spent 9.790 ms p95 on the finding update and 2.100 ms on the checkpoint. The sampled 32-anchor probe used the accepted-reference index and touched 285 shared hits and four reads in 0.846 ms. Revised first/deep 128-row projections took 2.217–2.914 ms and 1,744–2,445 hits, with no disk reads in those samples. All projection digests agreed with the original edition.
 
@@ -117,14 +117,14 @@ Retrying the exact rolled-back page with the bounded check sealed the 10,000-per
 
 A fresh admission replayed the same source cutoffs and filters after installing the bounded seal. The catalog retained the earlier run and its findings. This repeat shared the host with the final regression suites and measured the same application paths through the revised seal. Comparing the complete persisted records by canonical identity yielded 200,000 paired findings and zero differences across positions, degrees, samples, blockers, outcomes and discrepancies.
 
-| Stage | Elapsed s | Calls | Statements per call | Page p50 / p95 / max ms |
-| --- | ---: | ---: | ---: | ---: |
-| Admission | 0.061 | 1 | 22 | 61.297 / 61.297 / 61.297 |
-| Input loading | 79.719 | 1,576 | 11 | 47.586 / 70.500 / 244.978 |
-| Begin search | 0.012 | 1 | 8 | 11.755 / 11.755 / 11.755 |
-| Structural search and seal | 224.761 | 3,126 | 14–15 | 66.962 / 105.677 / 406.235 |
-| Evaluation and seal | 97.140 | 3,126 | 11 | 28.870 / 45.728 / 303.368 |
-| Total | 401.693 | | | |
+| Stage                      | Elapsed s | Calls | Statements per call |    Page p50 / p95 / max ms |
+| -------------------------- | --------: | ----: | ------------------: | -------------------------: |
+| Admission                  |     0.061 |     1 |                  22 |   61.297 / 61.297 / 61.297 |
+| Input loading              |    79.719 | 1,576 |                  11 |  47.586 / 70.500 / 244.978 |
+| Begin search               |     0.012 |     1 |                   8 |   11.755 / 11.755 / 11.755 |
+| Structural search and seal |   224.761 | 3,126 |               14–15 | 66.962 / 105.677 / 406.235 |
+| Evaluation and seal        |    97.140 | 3,126 |                  11 |  28.870 / 45.728 / 303.368 |
+| Total                      |   401.693 |       |                     |                            |
 
 Search probe, finding insert and checkpoint p95 were 7.880, 55.540 and 4.300 ms. The sampled 32-anchor probe ran in 1.591 ms and touched 282 shared hits and seven shared reads. The final search page took 43.438 ms, including a 1.820 ms checkpoint update. Evaluation finding update and checkpoint p95 were 15.680 and 3.120 ms. The final evaluation page took 17.630 ms, including a 1.160 ms checkpoint update. Under the larger populated findings catalog the full run spent most of its added time in search and ordinary evaluation pages.
 

@@ -8,12 +8,12 @@ The first release targets workflows such as comparing orders with payment receip
 
 ## Target customers
 
-| Customer | Representative workflow |
-| --- | --- |
-| E-commerce and small or medium-sized businesses | Compare exports from orders, an accounting system, or a payment provider. |
-| Accounting firms | Reconcile records for multiple clients in separately authorized organizations. |
-| Logistics and cash-on-delivery companies | Compare delivery and collection records with remittance statements. |
-| Businesses using multiple payment providers | Reconcile independent provider exports against internal records. |
+| Customer                                        | Representative workflow                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| E-commerce and small or medium-sized businesses | Compare exports from orders, an accounting system, or a payment provider.      |
+| Accounting firms                                | Reconcile records for multiple clients in separately authorized organizations. |
+| Logistics and cash-on-delivery companies        | Compare delivery and collection records with remittance statements.            |
+| Businesses using multiple payment providers     | Reconcile independent provider exports against internal records.               |
 
 Future customers may include fintech companies, marketplaces, remittance companies, and enterprise finance teams. Their integration, volume, and control requirements can inform later phases.
 
@@ -31,15 +31,15 @@ Future customers may include fintech companies, marketplaces, remittance compani
 
 The first usable release completes the above workflow through Phase 7. Phase 8 adds commercial controls, and Phase 9 defines the production release gate. The matching and file-format boundaries below are proposed for architecture review before implementation.
 
-| Area | MVP scope |
-| --- | --- |
-| Public website | Product overview, use cases, pricing information, sign-in, registration, organization onboarding, and legal and informational pages. |
-| Customer workspace | Organization creation and selection, scoped membership, invitations, and permission-gated access to records, reconciliation, reports, and audit history. |
-| Data sources and ingestion | Independently configured data sources, asynchronous CSV and `.xlsx` import, saved mappings, validation previews, import history, duplicate protection, and preserved source evidence. |
-| Transactions | Immutable normalized amounts, explicit currencies, financial dates and references, source traceability, and searchable records. Multiple currencies can coexist within an organization. |
-| Automatic reconciliation | Deterministic full one-to-one matching of eligible records within an explicit two-source run scope. The initial strategy requires the same currency, exact amounts under configured source direction conventions, and matching normalized references. Contested candidates stay available for review. |
-| Exceptions and manual decisions | Review unmatched and ambiguous records, examine evidence, classify discrepancies, record notes, and confirm or reject proposals. Authorized users can create eligible full one-to-one matches for exact same-currency amounts, resolve exceptions, and reverse prior decisions with an audit trail. |
-| Reports and operations | Run history, result and exception summaries, spreadsheet-safe CSV exports, and a separately authorized platform panel foundation. Commercial operations follow in Phase 8, and production health and job monitoring follow in Phase 9. |
+| Area                            | MVP scope                                                                                                                                                                                                                                                                                             |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public website                  | Product overview, use cases, pricing information, sign-in, registration, organization onboarding, and legal and informational pages.                                                                                                                                                                  |
+| Customer workspace              | Organization creation and selection, scoped membership, invitations, and permission-gated access to records, reconciliation, reports, and audit history.                                                                                                                                              |
+| Data sources and ingestion      | Independently configured data sources, asynchronous CSV and `.xlsx` import, saved mappings, validation previews, import history, duplicate protection, and preserved source evidence.                                                                                                                 |
+| Transactions                    | Immutable normalized amounts, explicit currencies, financial dates and references, source traceability, and searchable records. Multiple currencies can coexist within an organization.                                                                                                               |
+| Automatic reconciliation        | Deterministic full one-to-one matching of eligible records within an explicit two-source run scope. The initial strategy requires the same currency, exact amounts under configured source direction conventions, and matching normalized references. Contested candidates stay available for review. |
+| Exceptions and manual decisions | Review unmatched and ambiguous records, examine evidence, classify discrepancies, record notes, and confirm or reject proposals. Authorized users can create eligible full one-to-one matches for exact same-currency amounts, resolve exceptions, and reverse prior decisions with an audit trail.   |
+| Reports and operations          | Run history, result and exception summaries, spreadsheet-safe CSV exports, and a separately authorized platform panel foundation. Commercial operations follow in Phase 8, and production health and job monitoring follow in Phase 9.                                                                |
 
 Customer operators need clear statuses, legible amounts and currency codes, effective filtering and search, accessible forms, and actionable validation errors. The initial interface uses English and supports a later Arabic translation and right-to-left layout.
 

@@ -6,6 +6,13 @@
 - Keep the application a Laravel modular monolith. Follow module ownership in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and put business logic in focused application actions or domain services. Keep controllers, Filament resources, Livewire components, and Vue components focused on input and presentation.
 - Use explicit PHP types, domain terminology, and enums for stable states. Follow Laravel conventions and justify each new dependency against an active requirement.
 
+## Incremental implementation and session recovery
+
+- Create or update `docs/PHASE-<number>-STATUS.md` at the start of each implementation phase. Break the work into independently verifiable units tied to the phase's acceptance criteria. Use the [Phase 1 status record](docs/PHASE-1-STATUS.md) as an example.
+- Update the status document immediately after each unit and whenever a blocker changes what can be verified. Record completed requirements, modified files, checks run and their results, outstanding work, and blockers. Track implementation and successful verification separately.
+- When resuming interrupted work, inspect the repository state, including uncommitted changes, and read the latest phase status before editing. Preserve valid work and resume with the outstanding units. Record the reason when a previously completed unit needs to be repeated.
+- Mark a phase complete only after every mandatory acceptance criterion has been verified. Record the evidence in the phase status document.
+
 ## Data integrity and access
 
 - Authorize every tenant operation server-side against the acting user's membership and permission for the active organization. Scope reads and writes by organization, use tenant-consistent foreign keys where applicable, and establish and clear tenant context for each job. Treat platform permissions as a separate authority.

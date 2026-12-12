@@ -10,11 +10,11 @@ PostgreSQL sets `lease_until` and `next_dispatch_at` from its clock at claim acq
 
 The 180-second target starts at interruption and ends when the worker obtains its replacement PostgreSQL claim. It includes the lease remainder, both scheduler waits as applicable, backoff, enqueue, Redis delivery, and claim acquisition. Final publication is timed separately. Missing delivery with no live claim waits for the current 75-second reservation to expire. Redis outage results report elapsed time from interruption and separately from restoration. The acceptance assumption is a functioning scheduler, PostgreSQL, Redis and an available compatible worker.
 
-| Scheduling cadence | First no-progress retry | Second no-progress retry | Committed progress |
-| --- | ---: | ---: | ---: |
-| Minute | Up to roughly 255 s before delivery, using a full lease and two 60 s alignments | Roughly 270 s in the same model | Roughly 180 s before delivery |
-| 15 seconds | Roughly 165 s before delivery | Roughly 180 s before delivery | Roughly 135 s before delivery |
-| 10 seconds | Roughly 155 s before delivery | Roughly 170 s before delivery | Roughly 130 s before delivery |
+| Scheduling cadence |                                                         First no-progress retry |        Second no-progress retry |            Committed progress |
+| ------------------ | ------------------------------------------------------------------------------: | ------------------------------: | ----------------------------: |
+| Minute             | Up to roughly 255 s before delivery, using a full lease and two 60 s alignments | Roughly 270 s in the same model | Roughly 180 s before delivery |
+| 15 seconds         |                                                   Roughly 165 s before delivery |   Roughly 180 s before delivery | Roughly 135 s before delivery |
+| 10 seconds         |                                                   Roughly 155 s before delivery |   Roughly 170 s before delivery | Roughly 130 s before delivery |
 
 These are conservative nominal timing budgets rather than measured maximums. With regular sweeps, the backoff may expire just after a tick because it starts inside the recovery transaction. Real sweep gaps, database contention, pending broker work and PHP process startup add time. The 15-second cadence leaves no margin for the later retry. The ten-second candidate leaves ten seconds in the nominal model without shortening the lease, changing the failure budget or anchoring backoff to a different instant.
 
@@ -41,16 +41,16 @@ The first test observed a shared 80-second scheduler gap with a confirmed host i
 
 ## Recovery results
 
-| Interruption | Phase 3.6 minute scheduler | Phase 3.6.1 continuously running ten-second scheduler |
-| --- | ---: | --- |
-| Worker killed just after a claim, no progress | 218.270 s | 149.054, 143.191 and 148.428 s |
-| Worker killed in its first page transaction | 217.800 s | 149.056, 143.048, 147.490, 145.531 and 141.355 s |
-| Worker killed after a committed page | 156.763 s | 128.633 s |
-| Worker killed during publication | 156.213 s | 128.579 s |
-| Worker killed after publication and before acknowledgement | Already published | Already published. A real broker redelivery entered the handler and took no claim. |
-| Lost Redis delivery after admission | 106.639 s | 132.111 s with multiple worker kills on the same queue. Of this, 52.188 s elapsed in Redis before Horizon reserved the replacement delivery. |
-| Redis outage and restart | 130.234 s after restoration to publication | 81.343 s from restoration to claim and 81.443 s to publication. The interruption-to-claim interval was 83.896 s. |
-| Second consecutive no-progress retry | Inherited database test | 169.687 and **170.127 s** to the replacement claim. |
+| Interruption                                               |                 Phase 3.6 minute scheduler | Phase 3.6.1 continuously running ten-second scheduler                                                                                        |
+| ---------------------------------------------------------- | -----------------------------------------: | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker killed just after a claim, no progress              |                                  218.270 s | 149.054, 143.191 and 148.428 s                                                                                                               |
+| Worker killed in its first page transaction                |                                  217.800 s | 149.056, 143.048, 147.490, 145.531 and 141.355 s                                                                                             |
+| Worker killed after a committed page                       |                                  156.763 s | 128.633 s                                                                                                                                    |
+| Worker killed during publication                           |                                  156.213 s | 128.579 s                                                                                                                                    |
+| Worker killed after publication and before acknowledgement |                          Already published | Already published. A real broker redelivery entered the handler and took no claim.                                                           |
+| Lost Redis delivery after admission                        |                                  106.639 s | 132.111 s with multiple worker kills on the same queue. Of this, 52.188 s elapsed in Redis before Horizon reserved the replacement delivery. |
+| Redis outage and restart                                   | 130.234 s after restoration to publication | 81.343 s from restoration to claim and 81.443 s to publication. The interruption-to-claim interval was 83.896 s.                             |
+| Second consecutive no-progress retry                       |                    Inherited database test | 169.687 and **170.127 s** to the replacement claim.                                                                                          |
 
 **The maximum observed ten-second replacement time with a continuously running scheduler was 170.127 seconds.** In that sample the lease expired 0.463 s after one sweep and the second-backoff deadline landed 0.169 s after another. Detection took 9.381 s after expiry, the existing backoff took 29.997 s, and dispatch reservation took another 10.090 s after eligibility. The other second-backoff run reached 169.687 seconds, with expiry 0.483 s and eligibility 0.289 s after their closest preceding sweeps. The dedicated alignment drills with Horizon's standard three-second idle poll also placed one lease close to the next tick, yielding a much shorter discovery wait. The main awake ten-second run had sweep gaps of 9.424–10.355 s, median 10.015 s. These samples do not establish an unconditional maximum.
 
@@ -68,76 +68,76 @@ Times are on 2026-12-06 in Damascus time (UTC+03). Detection is the PostgreSQL t
 
 #### Ten-second sweep, continuously running host
 
-| Boundary / attempt | Interruption | Lease expiry | Detection | Eligible | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
-| After claim, first alignment / 1 | 15:05:12.318 | 15:07:12.233 | 15:07:20.782 | 15:07:35.779 | 15:07:40.903 | 15:07:40.944 | 15:07:41.357 | 15:07:41.372 | 15:07:41.439 | 149.054 | 14 / 1 |
-| Inside first page, first alignment / 1 | 15:05:12.415 | 15:07:12.248 | 15:07:20.861 | 15:07:35.860 | 15:07:40.951 | 15:07:40.955 | 15:07:41.449 | 15:07:41.471 | 15:07:41.530 | 149.056 | 15 / 1 |
-| After committed page / 1 | 15:05:12.487 | 15:07:12.249 | 15:07:20.881 | 15:07:20.881 | 15:07:20.885 | 15:07:20.890 | 15:07:21.050 | 15:07:21.120 | 15:07:21.319 | 128.633 | 37 / 1 |
-| During publication / 1 | 15:05:12.542 | 15:07:12.241 | 15:07:20.793 | 15:07:20.792 | 15:07:20.800 | 15:07:20.842 | 15:07:21.048 | 15:07:21.121 | 15:07:21.304 | 128.579 | 21 / 1 |
-| Exhaustion run / 1 | 15:05:13.296 | 15:07:13.205 | 15:07:20.925 | 15:07:35.925 | 15:07:40.964 | 15:07:40.968 | 15:07:41.458* | 15:07:41.479 | 15:12:41.829 | 148.183 | 24 / 1 |
-| After publication before acknowledgement / 1 | 15:05:13.411 | — | — | — | — | — | — | — | 15:05:13.364 | — | 23 / 1 |
-| After claim, second alignment / 1 | 15:05:18.289 | 15:07:18.238 | 15:07:20.959 | 15:07:35.958 | 15:07:40.974 | 15:07:40.979 | 15:07:41.457 | 15:07:41.479 | 15:07:41.546 | 143.191 | 17 / 1 |
-| Inside first page, second alignment / 1 | 15:05:18.502 | 15:07:18.401 | 15:07:20.993 | 15:07:35.993 | 15:07:40.984 | 15:07:40.987 | 15:07:41.539 | 15:07:41.549 | 15:07:41.599 | 143.048 | 18 / 1 |
-| Later-backoff run / 1 | 15:06:13.805 | 15:08:13.587 | 15:08:20.835 | 15:08:35.832 | 15:08:41.145 | 15:08:41.185 | 15:08:41.271* | 15:08:41.295 | 15:11:31.280 | 147.49 | 19 / 1 |
-| Exhaustion run / 2 | 15:07:41.641 | 15:09:41.473 | 15:09:50.854 | 15:10:20.850 | 15:10:30.940 | 15:10:30.981 | 15:10:31.749* | 15:10:31.768 | 15:12:41.829 | 170.127 | 24 / 1 |
-| Later-backoff run / 2 | 15:08:41.496 | 15:10:41.285 | 15:10:51.207 | 15:11:21.204 | 15:11:30.992 | 15:11:31.033 | 15:11:31.115 | 15:11:31.183 | 15:11:31.280 | 169.687 | 19 / 1 |
-| Exhaustion run / 3 | 15:10:31.836 | 15:12:31.760 | 15:12:40.930 | — | — | — | — | — | — | — | 0 / 0 |
-| Lost delivery / 1 | 15:04:01.491 | — | 15:05:21.281 | 15:05:16.041 | 15:05:21.281 | 15:05:21.305 | 15:06:13.493 | 15:06:13.603 | 15:06:13.724 | 132.111 | 13 / 1 |
+| Boundary / attempt                           | Interruption | Lease expiry | Detection    | Eligible     | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
+| -------------------------------------------- | ------------ | ------------ | ------------ | ------------ | -------------- | ------------- | ------------------------------ | ----------------- | ----------------- | ------: | ----------------- |
+| After claim, first alignment / 1             | 15:05:12.318 | 15:07:12.233 | 15:07:20.782 | 15:07:35.779 | 15:07:40.903   | 15:07:40.944  | 15:07:41.357                   | 15:07:41.372      | 15:07:41.439      | 149.054 | 14 / 1            |
+| Inside first page, first alignment / 1       | 15:05:12.415 | 15:07:12.248 | 15:07:20.861 | 15:07:35.860 | 15:07:40.951   | 15:07:40.955  | 15:07:41.449                   | 15:07:41.471      | 15:07:41.530      | 149.056 | 15 / 1            |
+| After committed page / 1                     | 15:05:12.487 | 15:07:12.249 | 15:07:20.881 | 15:07:20.881 | 15:07:20.885   | 15:07:20.890  | 15:07:21.050                   | 15:07:21.120      | 15:07:21.319      | 128.633 | 37 / 1            |
+| During publication / 1                       | 15:05:12.542 | 15:07:12.241 | 15:07:20.793 | 15:07:20.792 | 15:07:20.800   | 15:07:20.842  | 15:07:21.048                   | 15:07:21.121      | 15:07:21.304      | 128.579 | 21 / 1            |
+| Exhaustion run / 1                           | 15:05:13.296 | 15:07:13.205 | 15:07:20.925 | 15:07:35.925 | 15:07:40.964   | 15:07:40.968  | 15:07:41.458*                  | 15:07:41.479      | 15:12:41.829      | 148.183 | 24 / 1            |
+| After publication before acknowledgement / 1 | 15:05:13.411 | —            | —            | —            | —              | —             | —                              | —                 | 15:05:13.364      |       — | 23 / 1            |
+| After claim, second alignment / 1            | 15:05:18.289 | 15:07:18.238 | 15:07:20.959 | 15:07:35.958 | 15:07:40.974   | 15:07:40.979  | 15:07:41.457                   | 15:07:41.479      | 15:07:41.546      | 143.191 | 17 / 1            |
+| Inside first page, second alignment / 1      | 15:05:18.502 | 15:07:18.401 | 15:07:20.993 | 15:07:35.993 | 15:07:40.984   | 15:07:40.987  | 15:07:41.539                   | 15:07:41.549      | 15:07:41.599      | 143.048 | 18 / 1            |
+| Later-backoff run / 1                        | 15:06:13.805 | 15:08:13.587 | 15:08:20.835 | 15:08:35.832 | 15:08:41.145   | 15:08:41.185  | 15:08:41.271*                  | 15:08:41.295      | 15:11:31.280      |  147.49 | 19 / 1            |
+| Exhaustion run / 2                           | 15:07:41.641 | 15:09:41.473 | 15:09:50.854 | 15:10:20.850 | 15:10:30.940   | 15:10:30.981  | 15:10:31.749*                  | 15:10:31.768      | 15:12:41.829      | 170.127 | 24 / 1            |
+| Later-backoff run / 2                        | 15:08:41.496 | 15:10:41.285 | 15:10:51.207 | 15:11:21.204 | 15:11:30.992   | 15:11:31.033  | 15:11:31.115                   | 15:11:31.183      | 15:11:31.280      | 169.687 | 19 / 1            |
+| Exhaustion run / 3                           | 15:10:31.836 | 15:12:31.760 | 15:12:40.930 | —            | —              | —             | —                              | —                 | —                 |       — | 0 / 0             |
+| Lost delivery / 1                            | 15:04:01.491 | —            | 15:05:21.281 | 15:05:16.041 | 15:05:21.281   | 15:05:21.305  | 15:06:13.493                   | 15:06:13.603      | 15:06:13.724      | 132.111 | 13 / 1            |
 
 #### Ten-second sweep, additional alignment cases and standard idle poll
 
-| Boundary / attempt | Interruption | Lease expiry | Detection | Eligible | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
-| After claim, near early tick / 1 | 15:09:12.947 | 15:11:12.892 | 15:11:20.977 | 15:11:35.974 | 15:11:41.126 | 15:11:41.163 | 15:11:41.251 | 15:11:41.374 | 15:11:41.510 | 148.428 | 6 / 1 |
-| Inside first page, midcycle / 1 | 15:09:15.988 | 15:11:15.886 | 15:11:20.989 | 15:11:35.988 | 15:11:41.169 | 15:11:41.173 | 15:11:41.460 | 15:11:41.519 | 15:11:41.601 | 145.531 | 7 / 1 |
-| Inside first page, late tick / 1 | 15:09:20.179 | 15:11:19.952 | 15:11:21.000 | 15:11:35.999 | 15:11:41.180 | 15:11:41.183 | 15:11:41.522* | 15:11:41.534 | 15:11:41.603 | 141.355 | 8 / 1 |
+| Boundary / attempt               | Interruption | Lease expiry | Detection    | Eligible     | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
+| -------------------------------- | ------------ | ------------ | ------------ | ------------ | -------------- | ------------- | ------------------------------ | ----------------- | ----------------- | ------: | ----------------- |
+| After claim, near early tick / 1 | 15:09:12.947 | 15:11:12.892 | 15:11:20.977 | 15:11:35.974 | 15:11:41.126   | 15:11:41.163  | 15:11:41.251                   | 15:11:41.374      | 15:11:41.510      | 148.428 | 6 / 1             |
+| Inside first page, midcycle / 1  | 15:09:15.988 | 15:11:15.886 | 15:11:20.989 | 15:11:35.988 | 15:11:41.169   | 15:11:41.173  | 15:11:41.460                   | 15:11:41.519      | 15:11:41.601      | 145.531 | 7 / 1             |
+| Inside first page, late tick / 1 | 15:09:20.179 | 15:11:19.952 | 15:11:21.000 | 15:11:35.999 | 15:11:41.180   | 15:11:41.183  | 15:11:41.522*                  | 15:11:41.534      | 15:11:41.603      | 141.355 | 8 / 1             |
 
 #### Fifteen-second sweep, continuously running host
 
-| Boundary / attempt | Interruption | Lease expiry | Detection | Eligible | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
-| After claim / 1 | 15:04:17.378 | 15:06:17.250 | 15:06:31.326 | 15:06:46.326 | 15:07:01.277 | 15:07:01.293 | 15:07:01.312 | 15:07:01.511 | 15:07:01.889 | 164.133 | 11 / 1 |
-| Inside first page / 1 | 15:04:17.544 | 15:06:17.248 | 15:06:31.296 | 15:06:46.291 | 15:07:01.131 | 15:07:01.246 | 15:07:01.313* | 15:07:01.407 | 15:09:46.146 | 163.863 | 16 / 1 |
-| Inside first page / 2 | 15:07:01.908 | 15:09:01.373 | 15:09:15.718 | 15:09:45.715 | 15:09:45.914 | 15:09:45.958 | 15:09:46.048* | 15:09:46.063 | 15:09:46.146 | 164.155 | 16 / 1 |
+| Boundary / attempt    | Interruption | Lease expiry | Detection    | Eligible     | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
+| --------------------- | ------------ | ------------ | ------------ | ------------ | -------------- | ------------- | ------------------------------ | ----------------- | ----------------- | ------: | ----------------- |
+| After claim / 1       | 15:04:17.378 | 15:06:17.250 | 15:06:31.326 | 15:06:46.326 | 15:07:01.277   | 15:07:01.293  | 15:07:01.312                   | 15:07:01.511      | 15:07:01.889      | 164.133 | 11 / 1            |
+| Inside first page / 1 | 15:04:17.544 | 15:06:17.248 | 15:06:31.296 | 15:06:46.291 | 15:07:01.131   | 15:07:01.246  | 15:07:01.313*                  | 15:07:01.407      | 15:09:46.146      | 163.863 | 16 / 1            |
+| Inside first page / 2 | 15:07:01.908 | 15:09:01.373 | 15:09:15.718 | 15:09:45.715 | 15:09:45.914   | 15:09:45.958  | 15:09:46.048*                  | 15:09:46.063      | 15:09:46.146      | 164.155 | 16 / 1            |
 
 #### Redis outage and restoration
 
-| Boundary / attempt | Interruption | Lease expiry | Detection | Eligible | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
-| Redis outage / 1 | 15:02:09.937 | — | 15:02:10.258 | 15:03:25.268 | 15:03:31.097 | 15:03:31.138 | 15:03:33.786* | 15:03:33.833 | 15:03:33.933 | 83.896 | 27 / 1 |
+| Boundary / attempt | Interruption | Lease expiry | Detection    | Eligible     | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
+| ------------------ | ------------ | ------------ | ------------ | ------------ | -------------- | ------------- | ------------------------------ | ----------------- | ----------------- | ------: | ----------------- |
+| Redis outage / 1   | 15:02:09.937 | —            | 15:02:10.258 | 15:03:25.268 | 15:03:31.097   | 15:03:31.138  | 15:03:33.786*                  | 15:03:33.833      | 15:03:33.933      |  83.896 | 27 / 1            |
 
 #### Ten-second exploratory run during host interruption
 
-| Boundary / attempt | Interruption | Lease expiry | Detection | Eligible | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
-| After claim, first alignment / 1 | 14:59:02.599 | 15:01:02.500 | 15:02:01.497 | 15:02:16.497 | 15:02:21.016 | 15:02:21.046 | 15:02:21.384 | 15:02:21.440 | 15:02:21.519 | 198.841 | 14 / 1 |
-| Inside first page, first alignment / 1 | 14:59:02.658 | 15:01:02.496 | 15:02:01.434 | 15:02:16.431 | 15:02:21.006 | 15:02:21.046 | 15:02:21.529 | 15:02:21.539 | 15:02:21.585 | 198.88 | 15 / 1 |
-| After committed page / 1 | 14:59:02.693 | 15:01:02.494 | 15:02:01.369 | 15:02:01.366 | 15:02:01.389 | 15:02:01.441 | 15:02:01.477 | 15:02:01.627 | 15:02:02.037 | 178.935 | 37 / 1 |
-| During publication / 1 | 14:59:02.760 | 15:01:02.502 | 15:02:01.600 | 15:02:01.599 | 15:02:01.624 | 15:02:01.714 | 15:02:02.066 | 15:02:02.105 | 15:02:02.210 | 179.345 | 21 / 1 |
-| Exhaustion run / 1 | 14:59:03.527 | 15:01:03.474 | 15:02:01.784 | 15:02:16.782 | 15:02:21.056 | 15:02:21.063 | 15:02:21.648* | 15:02:21.681 | 15:07:11.895 | 198.155 | 24 / 1 |
-| After publication before acknowledgement / 1 | 14:59:03.612 | — | — | — | — | — | — | — | 14:59:03.559 | — | 23 / 1 |
-| After claim, second alignment / 1 | 14:59:07.604 | 15:01:07.527 | 15:02:01.818 | 15:02:16.818 | 15:02:21.076 | 15:02:21.082 | 15:02:21.594 | 15:02:21.608 | 15:02:21.674 | 194.004 | 17 / 1 |
-| Inside first page, second alignment / 1 | 14:59:07.814 | 15:01:07.640 | 15:02:01.879 | 15:02:16.878 | 15:02:21.092 | 15:02:21.107 | 15:02:21.596 | 15:02:21.618 | 15:02:21.687 | 193.803 | 18 / 1 |
-| Later-backoff run / 1 | 15:00:04.028 | 15:02:03.866 | 15:02:10.865 | 15:02:25.861 | 15:02:31.075 | 15:02:31.100 | 15:02:31.730* | 15:02:31.762 | 15:05:11.997 | 147.735 | 19 / 1 |
-| Exhaustion run / 2 | 15:02:21.800 | 15:04:21.668 | 15:04:31.392 | 15:05:01.386 | 15:05:02.146 | 15:05:02.253 | 15:05:02.783* | 15:05:02.955 | 15:07:11.895 | 161.155 | 24 / 1 |
-| Later-backoff run / 2 | 15:02:31.916 | 15:04:31.752 | 15:04:41.193 | 15:05:11.188 | 15:05:11.229 | 15:05:11.254 | 15:05:11.811 | 15:05:11.883 | 15:05:11.997 | 159.967 | 19 / 1 |
-| Exhaustion run / 3 | 15:05:03.147 | 15:07:02.930 | 15:07:10.999 | — | — | — | — | — | — | — | 0 / 0 |
-| Lost delivery / 1 | 14:59:01.399 | — | 14:59:01.399 | 15:00:16.408 | 15:00:20.817 | 15:00:20.861 | 15:00:20.873 | 15:00:20.949 | 15:00:21.067 | 79.55 | 13 / 1 |
+| Boundary / attempt                           | Interruption | Lease expiry | Detection    | Eligible     | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
+| -------------------------------------------- | ------------ | ------------ | ------------ | ------------ | -------------- | ------------- | ------------------------------ | ----------------- | ----------------- | ------: | ----------------- |
+| After claim, first alignment / 1             | 14:59:02.599 | 15:01:02.500 | 15:02:01.497 | 15:02:16.497 | 15:02:21.016   | 15:02:21.046  | 15:02:21.384                   | 15:02:21.440      | 15:02:21.519      | 198.841 | 14 / 1            |
+| Inside first page, first alignment / 1       | 14:59:02.658 | 15:01:02.496 | 15:02:01.434 | 15:02:16.431 | 15:02:21.006   | 15:02:21.046  | 15:02:21.529                   | 15:02:21.539      | 15:02:21.585      |  198.88 | 15 / 1            |
+| After committed page / 1                     | 14:59:02.693 | 15:01:02.494 | 15:02:01.369 | 15:02:01.366 | 15:02:01.389   | 15:02:01.441  | 15:02:01.477                   | 15:02:01.627      | 15:02:02.037      | 178.935 | 37 / 1            |
+| During publication / 1                       | 14:59:02.760 | 15:01:02.502 | 15:02:01.600 | 15:02:01.599 | 15:02:01.624   | 15:02:01.714  | 15:02:02.066                   | 15:02:02.105      | 15:02:02.210      | 179.345 | 21 / 1            |
+| Exhaustion run / 1                           | 14:59:03.527 | 15:01:03.474 | 15:02:01.784 | 15:02:16.782 | 15:02:21.056   | 15:02:21.063  | 15:02:21.648*                  | 15:02:21.681      | 15:07:11.895      | 198.155 | 24 / 1            |
+| After publication before acknowledgement / 1 | 14:59:03.612 | —            | —            | —            | —              | —             | —                              | —                 | 14:59:03.559      |       — | 23 / 1            |
+| After claim, second alignment / 1            | 14:59:07.604 | 15:01:07.527 | 15:02:01.818 | 15:02:16.818 | 15:02:21.076   | 15:02:21.082  | 15:02:21.594                   | 15:02:21.608      | 15:02:21.674      | 194.004 | 17 / 1            |
+| Inside first page, second alignment / 1      | 14:59:07.814 | 15:01:07.640 | 15:02:01.879 | 15:02:16.878 | 15:02:21.092   | 15:02:21.107  | 15:02:21.596                   | 15:02:21.618      | 15:02:21.687      | 193.803 | 18 / 1            |
+| Later-backoff run / 1                        | 15:00:04.028 | 15:02:03.866 | 15:02:10.865 | 15:02:25.861 | 15:02:31.075   | 15:02:31.100  | 15:02:31.730*                  | 15:02:31.762      | 15:05:11.997      | 147.735 | 19 / 1            |
+| Exhaustion run / 2                           | 15:02:21.800 | 15:04:21.668 | 15:04:31.392 | 15:05:01.386 | 15:05:02.146   | 15:05:02.253  | 15:05:02.783*                  | 15:05:02.955      | 15:07:11.895      | 161.155 | 24 / 1            |
+| Later-backoff run / 2                        | 15:02:31.916 | 15:04:31.752 | 15:04:41.193 | 15:05:11.188 | 15:05:11.229   | 15:05:11.254  | 15:05:11.811                   | 15:05:11.883      | 15:05:11.997      | 159.967 | 19 / 1            |
+| Exhaustion run / 3                           | 15:05:03.147 | 15:07:02.930 | 15:07:10.999 | —            | —              | —             | —                              | —                 | —                 |       — | 0 / 0             |
+| Lost delivery / 1                            | 14:59:01.399 | —            | 14:59:01.399 | 15:00:16.408 | 15:00:20.817   | 15:00:20.861  | 15:00:20.873                   | 15:00:20.949      | 15:00:21.067      |   79.55 | 13 / 1            |
 
 #### Fifteen-second exploratory run including the second retry after host wake
 
-| Boundary / attempt | Interruption | Lease expiry | Detection | Eligible | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
-| After claim / 1 | 14:59:02.621 | 15:01:02.500 | 15:02:01.362 | 15:02:16.358 | 15:02:31.099 | 15:02:31.127 | 15:02:31.654 | 15:02:31.761 | 15:02:31.883 | 209.14 | 11 / 1 |
-| Inside first page / 1 | 14:59:02.790 | 15:01:02.501 | 15:02:01.437 | 15:02:16.437 | 15:02:31.153 | 15:02:31.163 | 15:02:31.708* | 15:02:31.762 | 15:05:32.173 | 208.972 | 16 / 1 |
-| Inside first page / 2 | 15:02:31.994 | 15:04:31.740 | 15:04:46.103 | 15:05:16.100 | 15:05:31.479 | 15:05:31.543 | 15:05:32.023* | 15:05:32.062 | 15:05:32.173 | 180.068 | 16 / 1 |
+| Boundary / attempt    | Interruption | Lease expiry | Detection    | Eligible     | DB reservation | Redis enqueue | Horizon reserve / worker entry | Replacement claim | Final publication | Claim s | Outcomes / audits |
+| --------------------- | ------------ | ------------ | ------------ | ------------ | -------------- | ------------- | ------------------------------ | ----------------- | ----------------- | ------: | ----------------- |
+| After claim / 1       | 14:59:02.621 | 15:01:02.500 | 15:02:01.362 | 15:02:16.358 | 15:02:31.099   | 15:02:31.127  | 15:02:31.654                   | 15:02:31.761      | 15:02:31.883      |  209.14 | 11 / 1            |
+| Inside first page / 1 | 14:59:02.790 | 15:01:02.501 | 15:02:01.437 | 15:02:16.437 | 15:02:31.153   | 15:02:31.163  | 15:02:31.708*                  | 15:02:31.762      | 15:05:32.173      | 208.972 | 16 / 1            |
+| Inside first page / 2 | 15:02:31.994 | 15:04:31.740 | 15:04:46.103 | 15:05:16.100 | 15:05:31.479   | 15:05:31.543  | 15:05:32.023*                  | 15:05:32.062      | 15:05:32.173      | 180.068 | 16 / 1            |
 
 ## Dispatcher overhead and bounded progress
 
-| Due scan | Candidates returned | PostgreSQL plan / execution ms | Shared buffer hits | Access path |
-| --- | ---: | --- | ---: | --- |
-| Idle | 0 | 1.881 / 0.045 | 1 | Partial `normalization_dispatch_due` index |
-| 105 due heads plus one blocked follower | 100 | 1.861 / 0.244 | 12 | Sequential scans of the small fixture, hash anti join and sort |
+| Due scan                                | Candidates returned | PostgreSQL plan / execution ms | Shared buffer hits | Access path                                                    |
+| --------------------------------------- | ------------------: | ------------------------------ | -----------------: | -------------------------------------------------------------- |
+| Idle                                    |                   0 | 1.881 / 0.045                  |                  1 | Partial `normalization_dispatch_due` index                     |
+| 105 due heads plus one blocked follower |                 100 | 1.861 / 0.244                  |                 12 | Sequential scans of the small fixture, hash anti join and sort |
 
 Seven empty commands took 28.243–32.352 ms inside the command, including an initial scan of 28.057–32.101 ms with connection and transaction overhead. The PostgreSQL plan excludes PHP startup and network round trips. In the populated fixture, the native background schedule reserved 100 heads in 3.343 s and the remaining five in 0.228 s. Those whole command measurements included the scan, per-head transactions and Redis enqueue. No worker was consuming from that queue, so the same-source follower stayed blocked. A concurrent dispatcher test verified that competing sweeps reserved and delivered a due execution once. A separate PostgreSQL connection held a conflicting table lock in the failed-scan test. The scan returned an error, the next sweep recovered the intact work, and a third sweep found the reservation still in force. Redis restart independently verified recovery of a reservation committed before an enqueue failure.
 
@@ -145,11 +145,11 @@ Seven empty commands took 28.243–32.352 ms inside the command, including an in
 
 Each 10,000-row sample used the narrow row-only workload and produced exactly 10,000 outcomes over 313 pages and one publication audit. Active time sums worker slices, and wall time runs from durable admission to publication. Page p95 is the nearest-rank value. RSS is sampled.
 
-| 10,000-row run | Active s | Wall s | Page-write p95 ms | Publication ms | Peak PHP / sampled RSS MiB | Worker query events |
-| --- | ---: | ---: | ---: | ---: | --- | ---: |
-| Approved Phase 3.6, minute sweep | 14.158 | 15.720 | 33 | 23 | 52.5 / 83.91 | — |
-| Ten-second sweep with other drills on the host | 17.130 | 19.682 | 65 | 20 | 52.5 / 54.92 | 7,535 |
-| Ten-second sweep, standalone repeat | 13.663 | 15.228 | 36 | 17 | 52.5 / 66.42 | 7,535 |
+| 10,000-row run                                 | Active s | Wall s | Page-write p95 ms | Publication ms | Peak PHP / sampled RSS MiB | Worker query events |
+| ---------------------------------------------- | -------: | -----: | ----------------: | -------------: | -------------------------- | ------------------: |
+| Approved Phase 3.6, minute sweep               |   14.158 | 15.720 |                33 |             23 | 52.5 / 83.91               |                   — |
+| Ten-second sweep with other drills on the host |   17.130 | 19.682 |                65 |             20 | 52.5 / 54.92               |               7,535 |
+| Ten-second sweep, standalone repeat            |   13.663 | 15.228 |                36 |             17 | 52.5 / 66.42               |               7,535 |
 
 Two native sweeps ran during the contended sample and one ran during the standalone sample. The contended result was slower than the prior warm observations, which ranged from 13.697–16.506 s active with per-run page p95 of 33–58 ms. The standalone repeat was close to or faster than the approved result on all timing measures at the same PHP peak. Available CPU and OS sampling affect RSS comparisons. The earlier 10,000-row report did not collect worker query events at this scale. A paired 32-row direct delivery on the approved and candidate code in this environment measured 49 query events on each and 62.92 and 62.57 ms client SQL time respectively. That probe isolates the write path. These samples show no material write-path regression and leave the larger capacity matrix open. [Phase 3.6 benchmarks](PHASE-3.6-BENCHMARKS.md)
 

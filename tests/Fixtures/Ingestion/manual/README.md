@@ -2,16 +2,16 @@
 
 Use these fictional inputs with a test organization in the customer panel. Each fixture uses header position 1. Amounts use signed mode with positive values representing credit unless stated otherwise.
 
-| File | Parser and mapping | Expected result |
-| --- | --- | --- |
-| `orders.csv` | Comma. Date 1, amount 2, currency 3, optional external ID 4 and description 5. Date `Y-m-d`, period decimal. | Ready with three valid rows. Save a version on this source to test reuse. |
-| `provider.csv` | Semicolon. Date 1, amount 2, currency 3, optional reference 4 and fee 5. Date `d/m/Y`, comma decimal. | Ready with two valid rows. |
-| `invalid.csv` | Comma. Initially map date 1, amount 2, currency 3. Then explicitly remap date 4 and amount 5 after reviewing the diagnostics. | First revision has four blocking errors across two rows. The new mapping yields two valid rows and retains the first revision in history. |
-| `duplicate-headers.csv` | Comma. Map date 1, amount 2, currency 4 and optional description 5. Positions 2 and 3 share a label. Position 4 has an empty header. | Ready with two valid rows. The second description is shown as literal text. |
-| `multiple-worksheets.xlsx` | Explicitly choose **Ledger**. Map date 1, amount 2, currency 3 and optional fee 4. | Ready with one valid row. The amount retains its stored precision. |
-| `formula-markers.xlsx` | Choose **Ledger**. Map date 1, amount 2, currency 3 and optional fee 4. | Three blocking formula issues across two rows. Removing the optional fee binding leaves the required amount formula blocking. |
-| `orders-follow-up.csv` | Use the same source, parser and saved order mapping. | Compatible saved version. Two valid rows. |
-| `orders-reordered.csv` | Same source, comma. The original saved version is ineligible. Explicitly map date 2, amount 1, currency 3. | One valid row with the corrected mapping. |
+| File                       | Parser and mapping                                                                                                                   | Expected result                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `orders.csv`               | Comma. Date 1, amount 2, currency 3, optional external ID 4 and description 5. Date `Y-m-d`, period decimal.                         | Ready with three valid rows. Save a version on this source to test reuse.                                                                 |
+| `provider.csv`             | Semicolon. Date 1, amount 2, currency 3, optional reference 4 and fee 5. Date `d/m/Y`, comma decimal.                                | Ready with two valid rows.                                                                                                                |
+| `invalid.csv`              | Comma. Initially map date 1, amount 2, currency 3. Then explicitly remap date 4 and amount 5 after reviewing the diagnostics.        | First revision has four blocking errors across two rows. The new mapping yields two valid rows and retains the first revision in history. |
+| `duplicate-headers.csv`    | Comma. Map date 1, amount 2, currency 4 and optional description 5. Positions 2 and 3 share a label. Position 4 has an empty header. | Ready with two valid rows. The second description is shown as literal text.                                                               |
+| `multiple-worksheets.xlsx` | Explicitly choose **Ledger**. Map date 1, amount 2, currency 3 and optional fee 4.                                                   | Ready with one valid row. The amount retains its stored precision.                                                                        |
+| `formula-markers.xlsx`     | Choose **Ledger**. Map date 1, amount 2, currency 3 and optional fee 4.                                                              | Three blocking formula issues across two rows. Removing the optional fee binding leaves the required amount formula blocking.             |
+| `orders-follow-up.csv`     | Use the same source, parser and saved order mapping.                                                                                 | Compatible saved version. Two valid rows.                                                                                                 |
+| `orders-reordered.csv`     | Same source, comma. The original saved version is ineligible. Explicitly map date 2, amount 1, currency 3.                           | One valid row with the corrected mapping.                                                                                                 |
 
 ## Run the workflow
 

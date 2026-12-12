@@ -20,14 +20,14 @@ The page supplies the organization, source, canonical batch, original verificati
 
 The development PostgreSQL connection used a repeatable-read, read-only transaction. The existing local storage adapter copied each original into a private checksum-verified spool. The bounded archive reader inspected the workbook and all 13 related worksheet parts, counting duplicate workbook properties and child markup inside scalar values without retaining cell values. The hardened parser also read the selected worksheet and compared only the record count to the published metadata.
 
-| Check | Result |
-| --- | ---: |
-| Published XLSX batches with originals verified | 9 |
-| Prepared among those batches | 5 |
-| Ambiguous workbook properties or nested scalar markup | 0 |
-| Affected Prepared batches | 0 |
-| Missing, unreadable or mismatched original evidence | 0 |
-| Hardened selected-sheet record counts matching publication | 9 |
+| Check                                                      | Result |
+| ---------------------------------------------------------- | -----: |
+| Published XLSX batches with originals verified             |      9 |
+| Prepared among those batches                               |      5 |
+| Ambiguous workbook properties or nested scalar markup      |      0 |
+| Affected Prepared batches                                  |      0 |
+| Missing, unreadable or mismatched original evidence        |      0 |
+| Hardened selected-sheet record counts matching publication |      9 |
 
 All nine records carry parser version 1. Phase 2.6 tightened accepted XLSX structure under that number. The original bytes and the hardened inspection establish the result above. The version field alone cannot identify which version 1 reader behavior produced a historical publication.
 
@@ -37,13 +37,13 @@ For future parser changes that affect accepted input, interpreted source cells o
 
 The probe used a dedicated local canary path and an ephemeral loopback listener. An ordinary DOM document load reached the instrumented libxml loader, and a synthetic loopback client reached the listener. These positive controls ran in the same process as the parser checks. The first local canary control needed the canonical macOS path because `/tmp` resolves under `/private/tmp` in libxml. The repeated run passed both controls.
 
-| Defensive fixture | Setup inspection | Full parsing |
-| --- | --- | --- |
-| Inert declaration in the workbook part | `parse_unsupported` | `parse_unsupported` |
-| Inert declaration in a worksheet | Eligible sheet listed | `parse_unsupported` |
-| External relationship mode on a conventional in-archive target | `parse_unsupported` | `parse_unsupported` |
-| Required archive member absent, with a same-name local canary file | Eligible sheet listed | `parse_malformed` |
-| Loopback URL stored as a cell's ordinary text | — | Exact URL preserved as data |
+| Defensive fixture                                                  | Setup inspection      | Full parsing                |
+| ------------------------------------------------------------------ | --------------------- | --------------------------- |
+| Inert declaration in the workbook part                             | `parse_unsupported`   | `parse_unsupported`         |
+| Inert declaration in a worksheet                                   | Eligible sheet listed | `parse_unsupported`         |
+| External relationship mode on a conventional in-archive target     | `parse_unsupported`   | `parse_unsupported`         |
+| Required archive member absent, with a same-name local canary file | Eligible sheet listed | `parse_malformed`           |
+| Loopback URL stored as a cell's ordinary text                      | —                     | Exact URL preserved as data |
 
 The negative cases produced zero libxml loader calls and zero connections to the listener. The missing-member case also verified that the parser used the ZIP index instead of reading the available filesystem file. The checked runtime uses libxml 2.9.13. The implementation rejects declarations before constructing its network-disabled XMLReader, avoids entity substitution, rejects external relationship mode and resolves scanned parts only from its checked ZIP index. A durable regression now covers external relationship mode through both parser entry points. Active external entity references and live outside-archive relationship targets remained unexercised. The controls establish the observed rejection paths and the absence of the instrumented events during these runs. Exhaustive parser fuzzing and malformed ZIP differential testing remain outside this assignment.
 
@@ -53,11 +53,11 @@ A temporary application copy used four real Horizon workers, dedicated Redis on 
 
 Immediately before termination, Redis showed four reserved jobs. The harness sent SIGKILL to only the four identified Horizon worker processes. PostgreSQL confirmed these before/after results.
 
-| Boundary | Before termination | After recovery |
-| --- | --- | --- |
-| During staged parsing | Two staged rows, zero published, zero parse audits | Original revision, two claims, eight published rows, one parse audit |
-| During staged validation | Pending revision, two staged diagnostics, zero completion audits | Original revision, two claims, eight inspected rows and diagnostics, one completion audit |
-| Inside parse publication immediately before commit | Eight staged rows, zero published, zero parse audits visible to another connection | Original revision, two claims, eight published rows, one parse audit |
+| Boundary                                                | Before termination                                                                          | After recovery                                                                                 |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| During staged parsing                                   | Two staged rows, zero published, zero parse audits                                          | Original revision, two claims, eight published rows, one parse audit                           |
+| During staged validation                                | Pending revision, two staged diagnostics, zero completion audits                            | Original revision, two claims, eight inspected rows and diagnostics, one completion audit      |
+| Inside parse publication immediately before commit      | Eight staged rows, zero published, zero parse audits visible to another connection          | Original revision, two claims, eight published rows, one parse audit                           |
 | After validation commit and before queue acknowledgment | Passed revision and its one completion audit visible in PostgreSQL, still reserved in Redis | Original revision, one claim, eight diagnostics and one completion audit, with Ready preserved |
 
 Redis redelivered after its retry window and Horizon recorded delivery failures when the jobs exceeded their one-delivery attempt limit. The unfinished PostgreSQL stages were reclaimed by `schedule:run` after the original leases expired. The already-published validation stayed Ready without a second database claim. The probe completed 128 seconds after the kills. This confirms why operators distinguish broker delivery failures from the authoritative batch outcome.
@@ -68,12 +68,12 @@ Repeated the affected 99,999-row, five-column CSV validation benchmark on synthe
 
 ## Approved open deferrals
 
-| Finding | Acceptance before resolving |
-| --- | --- |
-| P26-005 · Production HTTP configuration | Admit near-limit uploads through the actual reverse proxy, PHP runtime and application limits before production. |
-| P26-006 · Deep-page read performance | Use representative customer catalogs or measured latency to decide whether to change review-page pagination. Evaluate cursors and narrow projections before adding indexes. |
-| P26-007 · S3-compatible storage | Exercise the configured private adapter against an isolated deployment-equivalent store. Verify streaming, checksum, permissions, error and cleanup behavior before using object storage for customer evidence. Local private evidence remains the development path. |
-| P26-009 · Cleanup and operational visibility | Capture scheduler output and verify alerting, meaningful failure detection, cleanup visibility and catalog-scale bounds before production. |
+| Finding                                      | Acceptance before resolving                                                                                                                                                                                                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P26-005 · Production HTTP configuration      | Admit near-limit uploads through the actual reverse proxy, PHP runtime and application limits before production.                                                                                                                                                     |
+| P26-006 · Deep-page read performance         | Use representative customer catalogs or measured latency to decide whether to change review-page pagination. Evaluate cursors and narrow projections before adding indexes.                                                                                          |
+| P26-007 · S3-compatible storage              | Exercise the configured private adapter against an isolated deployment-equivalent store. Verify streaming, checksum, permissions, error and cleanup behavior before using object storage for customer evidence. Local private evidence remains the development path. |
+| P26-009 · Cleanup and operational visibility | Capture scheduler output and verify alerting, meaningful failure detection, cleanup visibility and catalog-scale bounds before production.                                                                                                                           |
 
 Storage durability, backup restoration, retention policy and deployment security remain production readiness requirements. P26-008 is addressed by the version registry, exact replay tests and internal read boundary. The read-only assessment found no local historical originals requiring an audited correction under P26-001.
 

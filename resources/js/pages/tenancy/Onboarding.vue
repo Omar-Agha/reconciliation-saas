@@ -9,10 +9,23 @@ const form = useForm({ name: '' });
 </script>
 
 <template>
-    <FormCard :title="copy.createOrganization" :description="copy.onboardingHelp">
+    <FormCard
+        :title="copy.createOrganization"
+        :description="copy.onboardingHelp"
+    >
         <form class="space-y-4" @submit.prevent="form.post(links.onboarding)">
-            <FormField id="name" v-model="form.name" :label="copy.organizationName" autocomplete="organization" :error="form.errors.name" />
-            <button type="submit" class="button button-primary w-full" :disabled="form.processing">
+            <FormField
+                id="name"
+                v-model="form.name"
+                :label="copy.organizationName"
+                autocomplete="organization"
+                :error="form.errors.name"
+            />
+            <button
+                type="submit"
+                class="button button-primary w-full"
+                :disabled="form.processing"
+            >
                 {{ form.processing ? copy.working : copy.createOrganization }}
             </button>
         </form>

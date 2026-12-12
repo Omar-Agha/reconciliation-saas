@@ -6,23 +6,23 @@
 
 Local edits at intake (SHA-256):
 
-| File | SHA-256 |
-| --- | --- |
-| `AGENTS.md` | `a79f69ab53d3575c28151bff82afcdc2995b56940d473f3ae8d7403a9ab32f4c` |
+| File                                       | SHA-256                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| `AGENTS.md`                                | `a79f69ab53d3575c28151bff82afcdc2995b56940d473f3ae8d7403a9ab32f4c` |
 | `app/Providers/HorizonServiceProvider.php` | `87652a2a81a32969ba1fec27bb6f1db753df241f2be82744a9a50d509b7470f1` |
-| `bootstrap/providers.php` | `8daf66da81a59ae77504f2f9d0146066962678a1466c562da08526414933c5fe` |
+| `bootstrap/providers.php`                  | `8daf66da81a59ae77504f2f9d0146066962678a1466c562da08526414933c5fe` |
 
 ## Implementation and verification units
 
-| Unit | Implementation | Verification |
-| --- | --- | --- |
-| Repository assessment | Existing writer takes organization KEY SHARE, source UPDATE and execution UPDATE before canonical identity locks; per-row transactions can participate in an outer transaction. Source contract, validation and Prepared parse pins have scoped FKs; publication queries gate creation and observations on a terminal published execution. FinancialEvaluators resolves exact versions. Prepared member replay requires original download permission. | Reviewed migrations, services, tenancy, audits, Phase 2 reviews and queue configuration. |
-| Admission, retry and status | Actions and safe DTO implemented. Member writes recheck permission, use the existing attestation in the admission transaction and audit before dispatch. | Focused PostgreSQL verified Owner/Admin, Analyst, Viewer, platform-only, cross-tenant, archived, revoked, idempotent and audit-failure behavior. |
-| Prepared worker authority and claims | Shared pinned traversal, separate fenced worker entry and database-time source-head claims implemented. | Focused tests verified sparse CSV/XLSX, claim scope, token, revision, cursor, expiry, context restoration, alternate defaults and unavailable historical implementations. |
-| Atomic pages and publication | 32-row pages, scoped writer, checkpoint and audited publication implemented. Added deferred lease check and claim-start cursor in an additive migration. | Verified rollback of an expired page at commit, SQLSTATE 40001 page rollback, restart from cursor, one publication audit, and mixed and all-rejected publication. |
-| Queue, sweep and recovery | Three-ID default-queue job, after-commit reservations, 100-head minute sweep and bounded backoff implemented. | Independent PostgreSQL scheduler contenders reserved once. Isolated Horizon recovered all eight termination boundaries and a Redis outage. |
-| Financial integration, concurrency and fault drills | Added targeted PostgreSQL tests and an isolated temporary Horizon probe. | 15 focused tests and 161 assertions passed. Horizon published both CSV and XLSX. |
-| Performance and release checks | Measured bounded worker slices, queue delay, database plans and publication. | Full regression passed 309 tests and 2,371 assertions. Larastan, isolated-candidate Pint, fresh and additive migration checks and historical replay comparison passed. |
+| Unit                                                | Implementation                                                                                                                                                                                                                                                                                                                                                                                                                                        | Verification                                                                                                                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository assessment                               | Existing writer takes organization KEY SHARE, source UPDATE and execution UPDATE before canonical identity locks; per-row transactions can participate in an outer transaction. Source contract, validation and Prepared parse pins have scoped FKs; publication queries gate creation and observations on a terminal published execution. FinancialEvaluators resolves exact versions. Prepared member replay requires original download permission. | Reviewed migrations, services, tenancy, audits, Phase 2 reviews and queue configuration.                                                                                  |
+| Admission, retry and status                         | Actions and safe DTO implemented. Member writes recheck permission, use the existing attestation in the admission transaction and audit before dispatch.                                                                                                                                                                                                                                                                                              | Focused PostgreSQL verified Owner/Admin, Analyst, Viewer, platform-only, cross-tenant, archived, revoked, idempotent and audit-failure behavior.                          |
+| Prepared worker authority and claims                | Shared pinned traversal, separate fenced worker entry and database-time source-head claims implemented.                                                                                                                                                                                                                                                                                                                                               | Focused tests verified sparse CSV/XLSX, claim scope, token, revision, cursor, expiry, context restoration, alternate defaults and unavailable historical implementations. |
+| Atomic pages and publication                        | 32-row pages, scoped writer, checkpoint and audited publication implemented. Added deferred lease check and claim-start cursor in an additive migration.                                                                                                                                                                                                                                                                                              | Verified rollback of an expired page at commit, SQLSTATE 40001 page rollback, restart from cursor, one publication audit, and mixed and all-rejected publication.         |
+| Queue, sweep and recovery                           | Three-ID default-queue job, after-commit reservations, 100-head minute sweep and bounded backoff implemented.                                                                                                                                                                                                                                                                                                                                         | Independent PostgreSQL scheduler contenders reserved once. Isolated Horizon recovered all eight termination boundaries and a Redis outage.                                |
+| Financial integration, concurrency and fault drills | Added targeted PostgreSQL tests and an isolated temporary Horizon probe.                                                                                                                                                                                                                                                                                                                                                                              | 15 focused tests and 161 assertions passed. Horizon published both CSV and XLSX.                                                                                          |
+| Performance and release checks                      | Measured bounded worker slices, queue delay, database plans and publication.                                                                                                                                                                                                                                                                                                                                                                          | Full regression passed 309 tests and 2,371 assertions. Larastan, isolated-candidate Pint, fresh and additive migration checks and historical replay comparison passed.    |
 
 ## Application and database verification
 
@@ -39,16 +39,16 @@ Local edits at intake (SHA-256):
 
 Disposable PostgreSQL 18, isolated Redis with AOF, private storage and identifiable Horizon processes ran the production job and scheduler. Temporary instrumentation in a disposable copy signaled each boundary. Each targeted process was terminated with SIGKILL. The watcher checked Redis reservation before terminating a Horizon worker, and polled actual `schedule:run` every three seconds after the terminations. The deployed schedule remains every minute. A sweeper starting just before eligibility can add almost one minute at each scheduling boundary, including the eligibility change after an abandoned-claim backoff.
 
-| Termination point | Durable visible state at interruption | Time to publication after termination |
-| --- | --- | ---: |
-| Admission committed, before enqueue | Pending, zero outcomes | 77.18 s |
-| Claim acquired, before a page | Processing, zero outcomes | 143.61 s |
-| During the page transaction | Processing, zero committed or visible outcomes | 143.26 s |
-| After first page commit, before continuation or acknowledgment | 32 committed, zero visible | 124.75 s |
-| After exhaustion, before publication | 8 committed, zero visible | 124.22 s |
-| During publication before commit | 9 committed, zero visible and zero publication audits | 123.23 s |
-| Publication committed, before acknowledgment | 10 visible, one publication audit | Published 0.71 s before termination and retained the same counts after broker redelivery |
-| Scheduler reservation committed, before enqueue | Pending, zero outcomes | 76.90 s |
+| Termination point                                              | Durable visible state at interruption                 |                                                    Time to publication after termination |
+| -------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------: |
+| Admission committed, before enqueue                            | Pending, zero outcomes                                |                                                                                  77.18 s |
+| Claim acquired, before a page                                  | Processing, zero outcomes                             |                                                                                 143.61 s |
+| During the page transaction                                    | Processing, zero committed or visible outcomes        |                                                                                 143.26 s |
+| After first page commit, before continuation or acknowledgment | 32 committed, zero visible                            |                                                                                 124.75 s |
+| After exhaustion, before publication                           | 8 committed, zero visible                             |                                                                                 124.22 s |
+| During publication before commit                               | 9 committed, zero visible and zero publication audits |                                                                                 123.23 s |
+| Publication committed, before acknowledgment                   | 10 visible, one publication audit                     | Published 0.71 s before termination and retained the same counts after broker redelivery |
+| Scheduler reservation committed, before enqueue                | Pending, zero outcomes                                |                                                                                  76.90 s |
 
 With Redis stopped, another request committed and the dispatcher recorded a safe dispatch failure. On restarting Redis, the scheduler recovered the request. Publication took 79.02 s from the accepted request. Both attempts to recover a no-progress claim observed the 15-second backoff. Each finished execution had one request audit, one publication audit and exact row/outcome cardinality. The first drill attempt exposed a repeated-stop defect in the temporary instrumentation. The final rerun used one-shot markers and naturally elapsed PostgreSQL leases and reservations. No instrumentation is in application code.
 
@@ -56,11 +56,11 @@ With Redis stopped, another request committed and the dispatcher recorded a safe
 
 PHP CLI used a 128 MiB memory limit and the Horizon supervisor used 128 MiB worker memory. Production timeout ordering was 60 s job, 70 s supervisor, 90 s Redis redelivery and 120 s PostgreSQL lease. The workload and neighboring source were admitted during the worker-termination run. The later sparse XLSX ran on restarted Horizon.
 
-| Workload | Committed outcomes and canonicals | Active worker | Initial Redis queue wait | Pages and longest slice | Publication | Peak PHP / worker RSS |
-| --- | ---: | ---: | ---: | --- | ---: | ---: |
-| 10,000-row Prepared CSV | 10,000 each | 175.47 s | 57.95 s | 313 pages across 10 slices, 18.71 s max | 18 ms | 50.5 / 82.53 MiB |
-| Independent 512-row CSV | 512 each | 9.12 s | 58.95 s | 16 pages in one slice | 17 ms | 50.5 / 82.58 MiB |
-| Sparse 42-row XLSX | 42 each | 0.98 s | 2.46 s | Two pages in one slice | 18 ms | 50.5 / 82.16 MiB |
+| Workload                | Committed outcomes and canonicals | Active worker | Initial Redis queue wait | Pages and longest slice                 | Publication | Peak PHP / worker RSS |
+| ----------------------- | --------------------------------: | ------------: | -----------------------: | --------------------------------------- | ----------: | --------------------: |
+| 10,000-row Prepared CSV |                       10,000 each |      175.47 s |                  57.95 s | 313 pages across 10 slices, 18.71 s max |       18 ms |      50.5 / 82.53 MiB |
+| Independent 512-row CSV |                          512 each |        9.12 s |                  58.95 s | 16 pages in one slice                   |       17 ms |      50.5 / 82.58 MiB |
+| Sparse 42-row XLSX      |                           42 each |        0.98 s |                   2.46 s | Two pages in one slice                  |       18 ms |      50.5 / 82.16 MiB |
 
 The 10,000-row page write median was 536 ms, p95 was 680 ms and max was 1,043 ms. Page size was 32 with one lookahead. Healthy continuation messages in the sample spent 3–6 ms in Redis. The preliminary p95 exceeds the 250 ms development target. Repeated per-row fencing, identity and evidence statements are the first costs to examine in Phase 3.6. Wide rows, hot-key history growth, production queue wait, the larger workload matrix and capacity targets remain unverified.
 

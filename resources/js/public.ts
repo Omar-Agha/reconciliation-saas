@@ -5,7 +5,12 @@ export interface SharedPageProps {
     [key: string]: unknown;
     locale: string;
     auth: {
-        user: { name: string; email: string; verified: boolean; canAccessPlatform: boolean } | null;
+        user: {
+            name: string;
+            email: string;
+            verified: boolean;
+            canAccessPlatform: boolean;
+        } | null;
     };
     status: string | null;
 }
@@ -47,7 +52,8 @@ const english = {
     passwordHint: 'Use at least 12 characters.',
     working: 'Please wait…',
     homeTitle: 'Reconcile financial records with a clear audit trail',
-    homeDescription: 'Compare records from independent systems, review discrepancies, and track how they were resolved in one workspace.',
+    homeDescription:
+        'Compare records from independent systems, review discrepancies, and track how they were resolved in one workspace.',
     loginHelp: 'Sign in to your organization’s workspace.',
     registerHelp: 'Create an account to start or join an organization.',
     forgotPassword: 'Forgot your password?',
@@ -67,20 +73,28 @@ const english = {
     changeEmail: 'Update email address',
     accountHelp: 'Manage your contact details and sign-in credentials.',
     profileDetails: 'Contact details',
-    emailChangeHelp: 'Enter your current password to change your email address. We’ll ask you to verify the new address.',
+    emailChangeHelp:
+        'Enter your current password to change your email address. We’ll ask you to verify the new address.',
     saveProfile: 'Save details',
     changePassword: 'Change password',
     changePasswordHelp: 'Changing your password signs out your other sessions.',
     createOrganization: 'Create an organization',
-    onboardingHelp: 'An organization is the workspace where you and your team manage reconciliation.',
+    onboardingHelp:
+        'An organization is the workspace where you and your team manage reconciliation.',
     organizationName: 'Organization name',
     openInvitation: 'Organization invitation',
     openingInvitation: 'Opening your invitation…',
-    invalidInvitation: 'Open the full invitation link from your email to continue.',
+    invalidInvitation:
+        'Open the full invitation link from your email to continue.',
     invitationHelp: 'You’ve been invited to join',
     invitationRole: 'Role',
     acceptInvitation: 'Accept invitation',
-    roles: { owner: 'Owner', admin: 'Admin', analyst: 'Analyst', viewer: 'Viewer' },
+    roles: {
+        owner: 'Owner',
+        admin: 'Admin',
+        analyst: 'Analyst',
+        viewer: 'Viewer',
+    },
 };
 
 const messages: Record<string, typeof english> = { en: english };
