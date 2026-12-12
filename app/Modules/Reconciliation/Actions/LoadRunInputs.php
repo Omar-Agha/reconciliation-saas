@@ -29,7 +29,7 @@ final readonly class LoadRunInputs
     /** Load or finish at most one page. The caller cannot supply a side, cursor or record payload. */
     public function execute(User $actor, int $runId): RunDetails
     {
-        return $this->authority->forInputLoading($actor, $runId, function (ReconciliationRun $run, User $member): RunDetails {
+        return $this->authority->forRun($actor, $runId, function (ReconciliationRun $run, User $member): RunDetails {
             if ($run->stage !== RunStage::LoadingInputs) {
                 return RunDetails::fromRun($run);
             }

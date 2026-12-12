@@ -7,6 +7,7 @@ namespace App\Modules\Reconciliation\Queries;
 use App\Modules\Reconciliation\Models\ReconciliationRun;
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use App\Modules\Reconciliation\Policy\SourceRole;
+use App\Modules\Reconciliation\Runs\MatchingStage;
 use App\Modules\Reconciliation\Runs\RunFailure;
 use App\Modules\Reconciliation\Runs\RunSide;
 use App\Modules\Reconciliation\Runs\RunStage;
@@ -40,6 +41,11 @@ final readonly class RunDetails
         public CarbonImmutable $admittedAt,
         public RunStage $stage,
         public ?RunFailure $failure,
+        public MatchingStage $matchingStage,
+        public int $searchedLeft,
+        public int $searchedRight,
+        public int $evaluatedLeft,
+        public int $evaluatedRight,
     ) {}
 
     /** @internal Pass only a scoped run. */
@@ -51,6 +57,7 @@ final readonly class RunDetails
             $run->currency_code, $run->strategy_version, $run->engine_version, $run->projection_edition,
             $run->limit_version, $run->initiated_by_user_id, $run->initiated_membership_id,
             $run->initiated_role, $run->admitted_at, $run->stage, $run->failure_code,
+            $run->matching_stage, $run->searched_left, $run->searched_right, $run->evaluated_left, $run->evaluated_right,
         );
     }
 }

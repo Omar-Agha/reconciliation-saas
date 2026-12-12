@@ -72,23 +72,28 @@ final readonly class PublishedInputs
             $query->whereRowValues(['financial_transactions.transaction_date', 'financial_transactions.id'], '>', [$after['date'], $after['id']]);
         }
 
+        $page = $query->addSelect('creation.source_sequence as creation_sequence')
+            ->orderBy('financial_transactions.transaction_date')->orderBy('financial_transactions.id')->limit($limit);
+        $query = FinancialTransaction::query()->fromSub($page, 'financial_transactions')->select('financial_transactions.*');
         $cutoff = $boundary->sourceSequences[$sourceId];
         $this->projectHolds($query, $boundary->organizationId, $cutoff);
         $history = $this->history->publishedForCatalog($boundary->organizationId)->where('e.source_sequence', '<=', $cutoff)
-            ->join('import_rows as r', fn (JoinClause $join) => $join
-                ->on('r.organization_id', 'o.organization_id')->on('r.import_batch_id', 'o.import_batch_id')
-                ->on('r.processing_revision', 'o.parsing_revision')->on('r.id', 'o.import_row_id'));
+            ->select('o.*', 'e.source_sequence');
         foreach (['reference', 'occurred_at'] as $field) {
             $column = 'o.'.$field;
             $value = $field === 'reference' ? $column : 'to_char(o.occurred_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS"Z"\')';
-            $distinct = (clone $history)->whereNotNull($column)->distinct($column)
-                ->selectRaw("jsonb_build_object('value', $value, 'id', o.id) AS evidence")
-                ->orderBy($column)->orderBy('e.source_sequence')->orderBy('r.source_position')->limit(2);
+            // Keep the accepted history lookup ahead of the import-row provenance join.
+            $accepted = (clone $history)->whereNotNull($column)->offset(0);
+            $distinct = DB::query()->fromSub($accepted, 'o')
+                ->join('import_rows as r', fn (JoinClause $join) => $join
+                    ->on('r.organization_id', 'o.organization_id')->on('r.import_batch_id', 'o.import_batch_id')
+                    ->on('r.processing_revision', 'o.parsing_revision')->on('r.id', 'o.import_row_id'))
+                ->selectRaw("jsonb_build_object('value', $value, 'id', o.id) AS evidence")->distinct($column)
+                ->orderBy($column)->orderBy('o.source_sequence')->orderBy('r.source_position')->limit(2);
             $query->selectRaw('to_json(ARRAY('.$distinct->toSql().')) AS '.$field.'_evidence', $distinct->getBindings());
         }
 
-        $records = $query->addSelect('creation.source_sequence as creation_sequence')
-            ->orderBy('financial_transactions.transaction_date')->orderBy('financial_transactions.id')->limit($limit)->get();
+        $records = $query->orderBy('financial_transactions.transaction_date')->orderBy('financial_transactions.id')->get();
 
         return $records->map(function (FinancialTransaction $record): PublishedInput {
             /** @var list<array{value:string,id:int}> $references */

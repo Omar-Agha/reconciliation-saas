@@ -20,3 +20,11 @@ The traversal exposes all records with their normalization-side reasons. An auto
 ## Run admission and later checks
 
 Reconciliation locks organization and current actor first, then uses the Transactions guard. It subsequently locks its purpose and exact configuration in that order. Fresh reads capture both source cutoffs and the purpose revision. Historical loading reads the persisted scope with the exact current initiating member and never takes publication locks. The source cutoffs also constrain optional evidence and hold predicates during loading. Phase 4.4 must approve and implement fresh current eligibility and required-reference validation at the authoritative decision boundary. The existing `currentEligibility` remains a statement snapshot.
+
+## Historical reference competition
+
+Matching reauthorizes the persisted initiating member and starts after both input sides seal. Reconciliation passes a bounded batch of exact-reference probes to Transactions with the admitted organization, opposite source and cutoffs. Transactions returns only bounded canonical membership and the evidence-budget signal. The index scopes by organization, source, exact reference and observation identity. The query checks compatible unit, direction, civil date and both published source sequences. This includes relevant accepted values of ambiguous histories and records outside the reporting dates. The admitted records alone supply proposal eligibility, availability, participants and financial outcomes.
+
+The input-page query first selects the bounded canonical identities in keyset order, then joins accepted evidence and row provenance by those identities. The same projection edition preserves the existing order, values, evidence pointers and exclusions. See the [Phase 4.3 benchmark](PHASE-4.3-BENCHMARKS.md) for controlled comparisons.
+
+Phase 4.4 must approve locking the organization and current actor, both sources in ID order, the purpose, then the exact run. Under those locks recheck current authority, eligibility, required reference and purpose availability. Withhold on new ambiguity and preserve the original staged proposal. Later canonicals stay outside its captured competition proof. A failed live check leaves the proposal available for explanation. Any match, claims, outcomes, audit and checkpoint must commit atomically.

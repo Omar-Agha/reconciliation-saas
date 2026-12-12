@@ -6,6 +6,7 @@ namespace App\Modules\Reconciliation\Models;
 
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use App\Modules\Reconciliation\Policy\SourceRole;
+use App\Modules\Reconciliation\Runs\MatchingStage;
 use App\Modules\Reconciliation\Runs\RunFailure;
 use App\Modules\Reconciliation\Runs\RunSide;
 use App\Modules\Reconciliation\Runs\RunStage;
@@ -53,6 +54,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $right_cursor_id
  * @property bool $left_done
  * @property bool $right_done
+ * @property MatchingStage $matching_stage
+ * @property int $searched_left
+ * @property int $searched_right
+ * @property int $evaluated_left
+ * @property int $evaluated_right
  */
 final class ReconciliationRun extends Model
 {
@@ -68,6 +74,7 @@ final class ReconciliationRun extends Model
             'admitted_at' => 'immutable_datetime',
             'stage' => RunStage::class,
             'failure_code' => RunFailure::class,
+            'matching_stage' => MatchingStage::class,
         ];
     }
 

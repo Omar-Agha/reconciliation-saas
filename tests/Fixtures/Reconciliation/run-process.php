@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Reconciliation\Actions\AdmitRun;
+use App\Modules\Reconciliation\Actions\AdvanceMatching;
 use App\Modules\Reconciliation\Actions\LoadRunInputs;
 use App\Modules\Reconciliation\Runs\RunRequest;
 use App\Modules\Tenancy\TenantContext;
@@ -46,11 +47,14 @@ try {
     } else {
         $user = User::query()->findOrFail((int) $userId);
         $result = $tenant->runForMember($user, (int) $organizationId, function () use ($mode, $user, $recordId, $uuid): array {
-            $run = $mode === 'load'
-                ? app(LoadRunInputs::class)->execute($user, (int) $recordId)
-                : app(AdmitRun::class)->execute($user, new RunRequest((int) $recordId, '2026-09-17', '2026-10-10', '2026-09-17', '2026-10-11', null, $uuid));
+            $run = match ($mode) {
+                'matching' => app(AdvanceMatching::class)->execute($user, (int) $recordId),
+                'load' => app(LoadRunInputs::class)->execute($user, (int) $recordId),
+                default => app(AdmitRun::class)->execute($user, new RunRequest((int) $recordId, '2026-09-17', '2026-10-10', '2026-09-17', '2026-10-11', null, $uuid)),
+            };
 
-            return ['id' => $run->id, 'left' => $run->left, 'right' => $run->right, 'revision' => $run->allocationRevision];
+            return ['id' => $run->id, 'left' => $run->left, 'right' => $run->right, 'revision' => $run->allocationRevision,
+                'searched_left' => $run->searchedLeft, 'matching_stage' => $run->matchingStage->value];
         });
     }
 } catch (AuthorizationException) {

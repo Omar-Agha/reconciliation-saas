@@ -43,14 +43,14 @@ final readonly class RunAuthority
      * @param  Closure(ReconciliationRun, User): TResult  $operation
      * @return TResult
      */
-    public function forInputLoading(User $actor, int $runId, Closure $operation): mixed
+    public function forRun(User $actor, int $runId, Closure $operation): mixed
     {
         return $this->mutate($actor, function (Organization $organization, User $member, OrganizationMembership $membership) use ($runId, $operation): mixed {
-            return $operation($this->lockForInputLoading($membership, $runId), $member);
+            return $operation($this->lockRun($membership, $runId), $member);
         });
     }
 
-    private function lockForInputLoading(OrganizationMembership $membership, int $runId): ReconciliationRun
+    private function lockRun(OrganizationMembership $membership, int $runId): ReconciliationRun
     {
         $run = ReconciliationRun::query()->where('organization_id', $membership->organization_id)
             ->lock('for no key update')->findOrFail($runId);

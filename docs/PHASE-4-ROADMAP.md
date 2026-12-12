@@ -1,6 +1,6 @@
 # Phase 4 implementation roadmap
 
-**Approval status.** The exact-reference configuration foundation is approved for continued development. Phase 4.2 implements admission and pinned input loading. Further implementation requires an explicit approval and assignment. The approved initial financial boundary is full exact one-to-one matching of eligible records, subject to the later execution gates. See [design](RECONCILIATION.md), [decisions](RECONCILIATION-DESIGN-DECISIONS.md), [invariants](RECONCILIATION-INVARIANTS.md) and [Phase 4.2 status](PHASE-4.2-STATUS.md).
+**Approval status.** The exact-reference configuration foundation is approved for continued development. Phase 4.2 implements admission and pinned input loading. Phase 4.3 implements two-sided competition and staged exact-reference proposals. Phase 4.4 requires explicit approval and assignment. The approved initial financial boundary is full exact one-to-one matching of eligible records, subject to the later execution gates. See [design](RECONCILIATION.md), [decisions](RECONCILIATION-DESIGN-DECISIONS.md), [invariants](RECONCILIATION-INVARIANTS.md) and [Phase 4.2 status](PHASE-4.2-STATUS.md), [Phase 4.3 status](PHASE-4.3-STATUS.md) and [Phase 4.3 benchmarks](PHASE-4.3-BENCHMARKS.md).
 
 ## Checkpoints
 

@@ -17,6 +17,8 @@ use Tests\Fixtures\Transactions\PersistenceFixture;
 it('applies and rolls back additively against populated published evidence and rolls back blocked DDL', function (): void {
     $migration = require database_path('migrations/2026_12_06_001300_create_reconciliation_configuration.php');
     $runs = require database_path('migrations/2026_12_06_001400_create_reconciliation_runs.php');
+    $findings = require database_path('migrations/2026_12_12_001500_create_reconciliation_findings.php');
+    DB::transaction($findings->down(...));
     DB::transaction($runs->down(...));
     DB::transaction($migration->down(...));
     try {
@@ -79,5 +81,6 @@ it('applies and rolls back additively against populated published evidence and r
             DB::transaction($migration->up(...));
         }
         DB::transaction($runs->up(...));
+        DB::transaction($findings->up(...));
     }
 });

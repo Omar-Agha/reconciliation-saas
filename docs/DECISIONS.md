@@ -355,6 +355,10 @@ Phase 4.2 is approved for run admission and input loading. Acquire organization,
 
 Use the existing bounded Transactions projection and seal input loading through exact per-side checkpoints. Keep the revision-zero production availability adapter until Phase 4.4 supplies claim intervals. A nonzero revision without that adapter fails explicitly. Keep Search, Apply and the worker lifecycle under separate approvals. See [Phase 4.2](PHASE-4.2-STATUS.md).
 
+## D040 · Stage reciprocal exact-reference findings after sealed search
+
+Select the admitted canonical page before joining accepted evidence to eliminate the observed import-row-first plan shape. Keep the existing projection edition because its scope, values, evidence winners and keyset order stay equivalent. Use indexed historical reference membership to count all relevant competing canonicals, including excluded and reporting-boundary records. Cap distinct degree at eight with a ninth sentinel and abstain if a separate evidence budget prevents complete proof. Seal both searches before evaluating an exact reciprocal pair. Keep one finding per captured endpoint and one signed delta per unresolved pair. The Apply gate owns live revalidation and any financial write. [Phase 4.3 design and verification](PHASE-4.3-STATUS.md)
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

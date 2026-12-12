@@ -13,4 +13,6 @@ final class RunSemantics
     public const int MAX_INPUTS_PER_SIDE = 100_000;
 
     public const int INPUTS_PER_PAGE = 127;
+
+    public const int MATCHING_PAGE = 64;
 }

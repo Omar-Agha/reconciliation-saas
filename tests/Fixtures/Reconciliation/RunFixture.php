@@ -30,11 +30,11 @@ final readonly class RunFixture
         public int $versionId,
     ) {}
 
-    public static function create(ReconciliationPurpose $purpose = ReconciliationPurpose::OrderCollection): self
+    public static function create(ReconciliationPurpose $purpose = ReconciliationPurpose::OrderCollection, bool $stableRight = false): self
     {
         Bus::fake([NormalizePreparedImport::class]);
         $left = NormalizationFixture::create();
-        $right = NormalizationFixture::create(false, $left);
+        $right = NormalizationFixture::create($stableRight, $left);
         $actor = $left->fixture->actor;
         $org = $left->fixture->source->organization_id;
 
