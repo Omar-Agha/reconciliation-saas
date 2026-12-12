@@ -119,7 +119,7 @@ it('holds the shared source lock through admission commit against the actual nor
 
 it('reads the purpose revision after an independent exclusive writer commits', function (): void {
     $fixture = RunFixture::create();
-    DB::statement('ALTER TABLE reconciliation_purposes DROP CONSTRAINT reconciliation_purposes_allocation_revision_check');
+    DB::statement('ALTER TABLE reconciliation_purposes DISABLE TRIGGER reconciliation_purpose_revision');
     $reader = phase42Process($fixture, 'phase42_purpose');
     try {
         DB::transaction(function () use ($fixture, $reader): void {
@@ -132,6 +132,8 @@ it('reads the purpose revision after an independent exclusive writer commits', f
             ->toBe(RunFailure::AvailabilityUnavailable);
     } finally {
         $reader->stop();
+        DB::table('reconciliation_purposes')->where('organization_id', $fixture->organizationId)->update(['allocation_revision' => 0]);
+        DB::statement('ALTER TABLE reconciliation_purposes ENABLE TRIGGER reconciliation_purpose_revision');
     }
 });
 

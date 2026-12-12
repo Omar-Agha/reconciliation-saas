@@ -19,7 +19,7 @@ The traversal exposes all records with their normalization-side reasons. An auto
 
 ## Run admission and later checks
 
-Reconciliation locks organization and current actor first, then uses the Transactions guard. It subsequently locks its purpose and exact configuration in that order. Fresh reads capture both source cutoffs and the purpose revision. Historical loading reads the persisted scope with the exact current initiating member and never takes publication locks. The source cutoffs also constrain optional evidence and hold predicates during loading. Phase 4.4 must approve and implement fresh current eligibility and required-reference validation at the authoritative decision boundary. The existing `currentEligibility` remains a statement snapshot.
+Reconciliation locks organization and current actor first, then uses the Transactions guard. It subsequently locks its purpose and exact configuration in that order. Fresh reads capture both source cutoffs and the purpose revision. Historical loading reads the persisted scope with the exact current initiating member and never takes publication locks. The source cutoffs also constrain optional evidence and hold predicates during loading. Phase 4.4 implements fresh current eligibility and required-reference validation at the authoritative decision boundary. The existing `currentEligibility` remains a statement snapshot.
 
 ## Historical reference competition
 
@@ -27,4 +27,8 @@ Matching reauthorizes the persisted initiating member and starts after both inpu
 
 The input-page query first selects the bounded canonical identities in keyset order, then joins accepted evidence and row provenance by those identities. The same projection edition preserves the existing order, values, evidence pointers and exclusions. See the [Phase 4.3 benchmark](PHASE-4.3-BENCHMARKS.md) for controlled comparisons.
 
-Phase 4.4 must approve locking the organization and current actor, both sources in ID order, the purpose, then the exact run. Under those locks recheck current authority, eligibility, required reference and purpose availability. Withhold on new ambiguity and preserve the original staged proposal. Later canonicals stay outside its captured competition proof. A failed live check leaves the proposal available for explanation. Any match, claims, outcomes, audit and checkpoint must commit atomically.
+## Authoritative financial commitment
+
+Apply acquires organization and actor shared locks, both source rows in ascending ID order under `SourcePublicationGuard`, the purpose `FOR NO KEY UPDATE`, then the exact run `FOR NO KEY UPDATE`. Reconciliation reuses the captured proposal and calls `CurrentMatchEvidence` with at most 64 exact participants. Transactions returns only current source cutoffs, hold reasons and bounded witness IDs, and the status of each required reference. Both canonical creation and observation publication must be visible at those cutoffs. The trusted-key hold lookup includes unmatched rejected observations. Distinct reference values are compared byte-exactly. The query also serves the authorized dispute projection with a fresh pair of current cutoffs.
+
+Reconciliation resolves current allocation under the purpose lock and checks eligibility, reference and allocation in that order. It retains the whole proposal and checked evidence on withholding. Later canonicals stay outside the original candidate graph. A successful decision persists two full claims, the contiguous purpose revision, audit and Apply checkpoint together. Finalization progresses separately through bounded evaluated input pages. [Phase 4.4 verification](PHASE-4.4-STATUS.md)

@@ -134,7 +134,7 @@ it('uses the pinned purpose revision for synthetic opening and closing intervals
     $fixture = RunFixture::create();
     $fixture->publish($fixture->left->prepare("2026-09-17,2,USD,A,,,,,,,C\n2026-09-17,3,USD,B,,,,,,,C\n2026-09-17,4,USD,C,,,,,,,C\n"));
     [$first, $second, $third] = DB::table('financial_transactions')->orderBy('id')->pluck('id')->all();
-    DB::statement('ALTER TABLE reconciliation_purposes DROP CONSTRAINT reconciliation_purposes_allocation_revision_check');
+    DB::statement('ALTER TABLE reconciliation_purposes DISABLE TRIGGER reconciliation_purpose_revision');
     DB::table('reconciliation_purposes')->update(['allocation_revision' => 2]);
     $run = $fixture->admit();
     $unavailable = $fixture->admit();
@@ -174,6 +174,8 @@ it('uses the pinned purpose revision for synthetic opening and closing intervals
             ->and(app(HistoricalAvailability::class)->claimed($fixture->organizationId, ReconciliationPurpose::ProviderSettlement, 2, [$first, $third]))
             ->toBe([$third]);
     });
+    DB::table('reconciliation_purposes')->where('organization_id', $fixture->organizationId)->update(['allocation_revision' => 0]);
+    DB::statement('ALTER TABLE reconciliation_purposes ENABLE TRIGGER reconciliation_purpose_revision');
 });
 
 it('fails rather than truncating when one more canonical exceeds the pinned side limit', function (): void {

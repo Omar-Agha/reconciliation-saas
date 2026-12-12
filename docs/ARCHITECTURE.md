@@ -2,7 +2,7 @@
 
 The application is a modular Laravel monolith with one codebase for web requests, queue workers, and the scheduler. Phase 1 implements Identity and Access, Tenancy, and a foundational Audit module. Phase 2 implements Data Sources and Ingestion, including historical replay of Prepared evidence under member authorization.
 
-Transactions owns exact Money, canonical financial facts and their observations. Its [published input boundary](PHASE-4-INTEGRATION-BOUNDARY.md) captures two source publication cutoffs in one database statement. The [Phase 4 proposal](RECONCILIATION.md) uses that boundary for candidate analysis and proposes coordinating current eligibility checks with source publication before authoritative reconciliation decisions. Implementation requires explicit architectural approval.
+Transactions owns exact Money, canonical financial facts and their observations. Its [published input boundary](PHASE-4-INTEGRATION-BOUNDARY.md) captures two source publication cutoffs in one database statement. Reconciliation uses pinned evidence for staging and coordinates current eligibility and reference checks with source publication before authoritative decisions. [Reconciliation design](RECONCILIATION.md)
 
 ## Technology stack
 
@@ -56,7 +56,7 @@ Platform authority comes from an explicit user flag set by `platform:grant-admin
 | Data Sources | Organization-owned source definitions and source configuration. | Supplies scoped source metadata to Ingestion and Reconciliation. |
 | Ingestion | Private source files, import batches, column mappings and templates, raw records, validation outcomes, and preparation. | Uses scoped Data Sources metadata and exposes prepared input to Transactions beginning in Phase 3. |
 | Transactions | Money and currency policy, transaction identity, canonical financial facts, observation outcomes and normalization executions. | Consumes exact Prepared Ingestion evidence, preserves row provenance and exposes bounded published inputs and eligibility. |
-| Reconciliation | Owns financial purposes, configurations, immutable policy versions, run admission and pinned input checkpoints. Candidates, decisions and purpose-scoped claims remain later designs. | Uses Data Sources, Tenancy, Audit and the published Transactions contract. Later matching supplies authorized results to Exceptions and Reporting. |
+| Reconciliation | Owns financial purposes, configurations, immutable versions, run checkpoints, staged findings, authoritative decisions, full claims and immutable report publication. | Uses Data Sources, Tenancy, Audit and the published Transactions contract. Later matching supplies authorized results to Exceptions and Reporting. |
 | Exceptions | Review items, classifications, investigation notes, and resolution workflow. | Reads reconciliation outcomes and calls authorized Reconciliation actions for financial decisions. |
 | Reporting | Tenant-scoped report generation, export formatting, and report access. | Reads authorized transaction, reconciliation, and exception results. |
 | Audit | Tenant and platform audit entry storage and query access. | Accepts actor, operation, scope, and evidence references from the action recording a decision. |
@@ -101,9 +101,9 @@ Phase 2.6 protects registered batch evidence before parsing creates dependent ro
 
 Phase 3.0 proposes a Transactions module inside the monolith. Ingestion retains its immutable originals, published cells, exact confirmation and historical evaluator. The proposed normalization worker reads one claimed execution through the shared Prepared traversal, with separate scoped authority from the member original-evidence path. PostgreSQL owns durable request order, work fences and checkpoints, identity and publication. Redis and Horizon deliver work. Each bounded page commits its outcomes and cursor. A single audited execution transition exposes the completed batch. Reconciliation consumes published tenant-scoped records and eligibility through a named read interface. See [Transactions design](TRANSACTIONS.md) and [Phase 3 status](PHASE-3-STATUS.md) for the proposal and approval gates.
 
-## Proposed Phase 4 reconciliation boundary
+## Phase 4 reconciliation boundary
 
-Transactions would supply a source-publication guard and a bounded authoritative eligibility check using its existing published hold predicates. Reconciliation would own the run, allocation authority and audit transaction. The proposal coordinates the source locks in deterministic order before checking current eligibility and active claims. Transactions stays independent of Reconciliation persistence. Background workers would reauthorize the admitted execution actor and operate only on the exact fenced run. See the [concurrency protocol](RECONCILIATION.md#9-commit-time-concurrency-protocol) and [approval decisions](RECONCILIATION-DESIGN-DECISIONS.md).
+Transactions supplies the source-publication guard and bounded current eligibility and reference checks. Reconciliation owns the run, purpose revision, full claims and audit transaction. Apply locks the source pair in ascending order before checking current eligibility, reference and active claims. Transactions stays independent of Reconciliation persistence. Phase 4.5 covers background execution and recovery under the admitted authority. See the [concurrency protocol](RECONCILIATION.md#9-commit-time-concurrency-protocol) and [approval decisions](RECONCILIATION-DESIGN-DECISIONS.md).
 
 ## Tenancy and access
 

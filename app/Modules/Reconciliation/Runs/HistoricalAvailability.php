@@ -7,7 +7,7 @@ namespace App\Modules\Reconciliation\Runs;
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use Illuminate\Container\Attributes\Bind;
 
-#[Bind(RevisionZeroAvailability::class)]
+#[Bind(ClaimHistory::class)]
 interface HistoricalAvailability
 {
     /**

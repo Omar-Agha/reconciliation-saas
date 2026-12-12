@@ -211,7 +211,7 @@ it('keeps historically allocated evidence in the graph and classifies its own en
     $fixture->publish($fixture->left->prepare("2026-09-17,5,USD,L,Ref,,,,,,C\n"));
     $fixture->publish($fixture->right->prepare("2026-09-17,5,USD,R1,Ref,,,,,,C\n2026-09-17,5,USD,R2,Ref,,,,,,C\n"));
     $claimedId = DB::table('financial_transactions')->where('stable_external_id', 'R2')->value('id');
-    DB::statement('ALTER TABLE reconciliation_purposes DROP CONSTRAINT reconciliation_purposes_allocation_revision_check');
+    DB::statement('ALTER TABLE reconciliation_purposes DISABLE TRIGGER reconciliation_purpose_revision');
     DB::table('reconciliation_purposes')->update(['allocation_revision' => 1]);
     app()->instance(HistoricalAvailability::class, new class($fixture->organizationId, $claimedId) implements HistoricalAvailability
     {
@@ -229,6 +229,8 @@ it('keeps historically allocated evidence in the graph and classifies its own en
     expect($left[0]->outcome)->toBe(Outcome::Ambiguous)->and($left[0]->proof->degree)->toBe(2)
         ->and($left[0]->proof->reasons())->toBe([CompetitorBlocker::Allocated])
         ->and($right[1]->outcome)->toBe(Outcome::AlreadyReconciled);
+    DB::table('reconciliation_purposes')->where('organization_id', $fixture->organizationId)->update(['allocation_revision' => 0]);
+    DB::statement('ALTER TABLE reconciliation_purposes ENABLE TRIGGER reconciliation_purpose_revision');
 });
 
 it('makes checkpoints atomic and keeps staged outcomes behind both barriers and current authority', function (): void {

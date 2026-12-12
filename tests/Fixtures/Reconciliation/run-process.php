@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\Reconciliation\Actions\AdmitRun;
 use App\Modules\Reconciliation\Actions\AdvanceMatching;
+use App\Modules\Reconciliation\Actions\ApplyReconciliation;
 use App\Modules\Reconciliation\Actions\LoadRunInputs;
 use App\Modules\Reconciliation\Runs\RunRequest;
 use App\Modules\Tenancy\TenantContext;
@@ -15,6 +16,7 @@ use App\Modules\Transactions\Normalization\NormalizationClaim;
 use App\Modules\Transactions\Normalization\PreparedPin;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -48,17 +50,24 @@ try {
         $user = User::query()->findOrFail((int) $userId);
         $result = $tenant->runForMember($user, (int) $organizationId, function () use ($mode, $user, $recordId, $uuid): array {
             $run = match ($mode) {
+                'apply' => app(ApplyReconciliation::class)->execute($user, (int) $recordId)->run,
                 'matching' => app(AdvanceMatching::class)->execute($user, (int) $recordId),
                 'load' => app(LoadRunInputs::class)->execute($user, (int) $recordId),
                 default => app(AdmitRun::class)->execute($user, new RunRequest((int) $recordId, '2026-09-17', '2026-10-10', '2026-09-17', '2026-10-11', null, $uuid)),
             };
 
             return ['id' => $run->id, 'left' => $run->left, 'right' => $run->right, 'revision' => $run->allocationRevision,
-                'searched_left' => $run->searchedLeft, 'matching_stage' => $run->matchingStage->value];
+                'searched_left' => $run->searchedLeft, 'matching_stage' => $run->matchingStage->value,
+                'applied_left' => $run->appliedLeft, 'accepted_count' => $run->acceptedCount, 'withheld_count' => $run->withheldCount];
         });
     }
 } catch (AuthorizationException) {
     $result = 'denied';
+} catch (QueryException $failure) {
+    if (($failure->errorInfo[0] ?? null) !== '55P03') {
+        throw $failure;
+    }
+    $result = 'lock_timeout';
 } catch (ValidationException $failure) {
     $result = array_keys($failure->errors());
 }

@@ -359,6 +359,10 @@ Use the existing bounded Transactions projection and seal input loading through 
 
 Select the admitted canonical page before joining accepted evidence to eliminate the observed import-row-first plan shape. Keep the existing projection edition because its scope, values, evidence winners and keyset order stay equivalent. Use indexed historical reference membership to count all relevant competing canonicals, including excluded and reporting-boundary records. Cap distinct degree at eight with a ninth sentinel and abstain if a separate evidence budget prevents complete proof. Seal both searches before evaluating an exact reciprocal pair. Keep one finding per captured endpoint and one signed delta per unresolved pair. The Apply gate owns live revalidation and any financial write. [Phase 4.3 design and verification](PHASE-4.3-STATUS.md)
 
+## D041 · Apply exact proposals with a purpose clock and bounded report publication
+
+Use the approved organization, actor, ascending-source, purpose and run lock order. Under the source locks check current published eligibility and the exact required reference. Under the purpose lock check live active claims. Each accepted match advances the purpose once and opens both full claims at that revision. One left-finding disposition supplies both participants' financial outcomes while retaining staged proof. Use a deferred database guard for the match, bilateral claims, purpose sequence, audit and exact durable checkpoint. Compute report totals from bounded classified finding pages, publishing the final summary and completion audit atomically. Reject schema rollback after financial progression. [Phase 4.4 record](PHASE-4.4-STATUS.md)
+
 ## Open questions by phase
 
 | Resolve by | Question | Why it matters |

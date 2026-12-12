@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Reconciliation\Actions;
 
 use App\Models\User;
+use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Models\ReconciliationRun;
 use App\Modules\Reconciliation\Queries\RunDetails;
 use App\Modules\Reconciliation\Runs\CapturedInput;
@@ -30,7 +31,7 @@ final readonly class LoadRunInputs
     public function execute(User $actor, int $runId): RunDetails
     {
         return $this->authority->forRun($actor, $runId, function (ReconciliationRun $run, User $member): RunDetails {
-            if ($run->stage !== RunStage::LoadingInputs) {
+            if ($run->stage !== RunStage::LoadingInputs || $run->financial_stage === FinancialStage::Cancelled) {
                 return RunDetails::fromRun($run);
             }
 

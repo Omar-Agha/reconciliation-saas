@@ -39,11 +39,6 @@ final readonly class CapturedInput
     /** @return array<string, int|string|bool|null> */
     public static function columns(ReconciliationRun $run, RunSide $side, PublishedInput $input, bool $available): array
     {
-        $mask = 0;
-        foreach ($input->ineligibility as $reason) {
-            $mask |= self::reasonBit($reason);
-        }
-
         return [
             'organization_id' => $run->organization_id,
             'run_id' => $run->id,
@@ -64,9 +59,20 @@ final readonly class CapturedInput
             'occurred_at' => $input->instant?->value,
             'instant_ambiguous' => $input->instantAmbiguous,
             'instant_observation_id' => $input->instant?->observationId,
-            'ineligibility_mask' => $mask,
+            'ineligibility_mask' => self::reasonMask($input->ineligibility),
             'allocation_available' => $available,
         ];
+    }
+
+    /** @param list<EligibilityReason> $reasons */
+    public static function reasonMask(array $reasons): int
+    {
+        $mask = 0;
+        foreach ($reasons as $reason) {
+            $mask |= self::reasonBit($reason);
+        }
+
+        return $mask;
     }
 
     /** @internal Hydrate only a scoped captured record with the UTC instant selected explicitly. */

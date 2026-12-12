@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Reconciliation\Queries;
 
+use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Models\ReconciliationRun;
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use App\Modules\Reconciliation\Policy\SourceRole;
@@ -46,6 +47,13 @@ final readonly class RunDetails
         public int $searchedRight,
         public int $evaluatedLeft,
         public int $evaluatedRight,
+        public FinancialStage $financialStage,
+        public int $appliedLeft,
+        public int $acceptedCount,
+        public int $withheldCount,
+        public int $reportedLeft,
+        public int $reportedRight,
+        public ?CarbonImmutable $completedAt,
     ) {}
 
     /** @internal Pass only a scoped run. */
@@ -58,6 +66,9 @@ final readonly class RunDetails
             $run->limit_version, $run->initiated_by_user_id, $run->initiated_membership_id,
             $run->initiated_role, $run->admitted_at, $run->stage, $run->failure_code,
             $run->matching_stage, $run->searched_left, $run->searched_right, $run->evaluated_left, $run->evaluated_right,
+            $run->financial_stage ?? FinancialStage::AwaitingApply,
+            $run->applied_left ?? 0, $run->accepted_count ?? 0, $run->withheld_count ?? 0,
+            $run->reported_left ?? 0, $run->reported_right ?? 0, $run->completed_at,
         );
     }
 }

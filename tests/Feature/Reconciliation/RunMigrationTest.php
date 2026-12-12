@@ -16,6 +16,8 @@ use Tests\Fixtures\Reconciliation\RunFixture;
 it('applies and rolls back additively over populated Phase 4.1 history and aborts blocked DDL atomically', function (): void {
     $migration = require database_path('migrations/2026_12_06_001400_create_reconciliation_runs.php');
     $findings = require database_path('migrations/2026_12_12_001500_create_reconciliation_findings.php');
+    $financial = require database_path('migrations/2026_12_12_001600_commit_reconciliation_decisions.php');
+    DB::transaction($financial->down(...));
     DB::transaction($findings->down(...));
     DB::transaction($migration->down(...));
     try {
@@ -62,6 +64,7 @@ it('applies and rolls back additively over populated Phase 4.1 history and abort
 
         DB::transaction($migration->up(...));
         DB::transaction($findings->up(...));
+        DB::transaction($financial->up(...));
         $run = $fixture->admit();
         $fixture->asMember(function () use ($fixture, $run): void {
             $loader = app(LoadRunInputs::class);
@@ -71,6 +74,7 @@ it('applies and rolls back additively over populated Phase 4.1 history and abort
         });
         expect(DB::table('pg_indexes')->where('indexname', 'reconciliation_run_records_page')->exists())->toBeTrue()
             ->and($fingerprint())->toBe($before);
+        DB::transaction($financial->down(...));
         DB::transaction($findings->down(...));
         DB::transaction($migration->down(...));
         expect(Schema::hasTable('reconciliation_runs'))->toBeFalse()
@@ -82,6 +86,9 @@ it('applies and rolls back additively over populated Phase 4.1 history and abort
         }
         if (! Schema::hasTable('reconciliation_run_findings')) {
             DB::transaction($findings->up(...));
+        }
+        if (! Schema::hasTable('reconciliation_matches')) {
+            DB::transaction($financial->up(...));
         }
     }
 });

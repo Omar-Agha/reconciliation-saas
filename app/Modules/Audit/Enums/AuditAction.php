@@ -27,6 +27,10 @@ enum AuditAction: string
     case ReconciliationConfigurationArchived = 'reconciliation.configuration.archived';
     case ReconciliationConfigurationReactivated = 'reconciliation.configuration.reactivated';
     case ReconciliationRunAdmitted = 'reconciliation.run.admitted';
+    case ReconciliationApplyStarted = 'reconciliation.run.apply_started';
+    case ReconciliationRunCancelled = 'reconciliation.run.cancelled';
+    case ReconciliationMatchAccepted = 'reconciliation.match.accepted';
+    case ReconciliationRunCompleted = 'reconciliation.run.completed';
     case TransactionSourceContractApproved = 'transaction_source_contract.approved';
     case NormalizationRequested = 'normalization.requested';
     case NormalizationRetried = 'normalization.retried';
@@ -75,6 +79,12 @@ enum AuditAction: string
                 'left_cutoff', 'right_cutoff', 'allocation_revision', 'membership_id', 'role', 'strategy_version',
                 'engine_version', 'projection_edition', 'limit_version',
             ],
+            self::ReconciliationApplyStarted, self::ReconciliationRunCancelled => ['purpose_code', 'membership_id', 'role'],
+            self::ReconciliationMatchAccepted => [
+                'run_id', 'purpose_code', 'left_transaction_id', 'right_transaction_id', 'allocation_revision',
+                'configuration_version_id', 'strategy_version', 'engine_version', 'membership_id', 'role', 'outcome',
+            ],
+            self::ReconciliationRunCompleted => ['purpose_code', 'left_count', 'right_count', 'accepted_count', 'withheld_count', 'membership_id', 'role'],
             self::TransactionSourceContractApproved => ['data_source_id', 'identity_mode', 'contract_version'],
             self::NormalizationRequested => ['data_source_id', 'import_batch_id', 'validation_id', 'work_revision', 'normalizer_version', 'catalog_version'],
             self::NormalizationRetried => ['work_revision'],

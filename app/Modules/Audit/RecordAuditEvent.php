@@ -32,4 +32,25 @@ final class RecordAuditEvent
             'metadata' => Arr::only($metadata, $action->metadataKeys()),
         ]);
     }
+
+    /**
+     * @param  list<array{target:Model, metadata:array<string, int|string|bool|null>}>  $entries
+     */
+    public function executeBatch(AuditAction $action, User $actor, Organization $organization, array $entries): void
+    {
+        $timestamp = (new AuditEvent)->freshTimestampString();
+        $rows = [];
+        foreach ($entries as $entry) {
+            $rows[] = [
+                'actor_user_id' => $actor->id,
+                'organization_id' => $organization->id,
+                'action' => $action->value,
+                'target_type' => $entry['target']->getMorphClass(),
+                'target_id' => (string) $entry['target']->getKey(),
+                'metadata' => json_encode(Arr::only($entry['metadata'], $action->metadataKeys()), JSON_THROW_ON_ERROR),
+                'created_at' => $timestamp,
+            ];
+        }
+        AuditEvent::query()->insert($rows);
+    }
 }

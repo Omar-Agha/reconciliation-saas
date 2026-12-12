@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Reconciliation\Models;
 
+use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use App\Modules\Reconciliation\Policy\SourceRole;
 use App\Modules\Reconciliation\Runs\MatchingStage;
@@ -59,6 +60,14 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $searched_right
  * @property int $evaluated_left
  * @property int $evaluated_right
+ * @property FinancialStage $financial_stage
+ * @property int $applied_left
+ * @property int $accepted_count
+ * @property int $withheld_count
+ * @property int $reported_left
+ * @property int $reported_right
+ * @property array<string, array{records:int,primary_minor:string,discrepancies:int,signed_delta_minor:string,absolute_delta_minor:string}> $report_buckets
+ * @property CarbonImmutable|null $completed_at
  */
 final class ReconciliationRun extends Model
 {
@@ -75,6 +84,9 @@ final class ReconciliationRun extends Model
             'stage' => RunStage::class,
             'failure_code' => RunFailure::class,
             'matching_stage' => MatchingStage::class,
+            'financial_stage' => FinancialStage::class,
+            'report_buckets' => 'array',
+            'completed_at' => 'immutable_datetime',
         ];
     }
 

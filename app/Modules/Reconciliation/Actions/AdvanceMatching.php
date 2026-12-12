@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Reconciliation\Actions;
 
 use App\Models\User;
+use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Matching\CandidateProof;
 use App\Modules\Reconciliation\Matching\CandidateSearch;
 use App\Modules\Reconciliation\Matching\ExactReferenceV1;
@@ -37,7 +38,7 @@ final readonly class AdvanceMatching
     public function execute(User $actor, int $runId): RunDetails
     {
         return $this->authority->forRun($actor, $runId, function (ReconciliationRun $run, User $member): RunDetails {
-            if ($run->stage !== RunStage::InputsLoaded) {
+            if ($run->stage !== RunStage::InputsLoaded || $run->financial_stage === FinancialStage::Cancelled) {
                 throw new LogicException('Both input traversals must be sealed before structural search.');
             }
             if ($run->matching_stage === MatchingStage::Evaluated) {
