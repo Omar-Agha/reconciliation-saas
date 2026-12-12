@@ -1,0 +1,8 @@
+{
+    "[php]": {
+        "editor.defaultFormatter": "open-southeners.laravel-pint"
+    },
+    "[css][graphql][html][javascript][javascriptreact][json][jsonc][less][markdown][scss][typescript][typescriptreact][vue][yaml]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    }
+}

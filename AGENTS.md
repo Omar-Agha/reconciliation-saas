@@ -26,3 +26,9 @@
 - [Domain](docs/DOMAIN.md) defines financial terms, invariants, and the preliminary model.
 - [Roadmap](docs/ROADMAP.md) defines phase scope and acceptance criteria.
 - [Decisions](docs/DECISIONS.md) tracks design rationale and open questions.
+
+## Code formatting
+
+- Run `composer install` and `npm ci` after cloning. npm installs the Husky hook automatically. Run `npm run prepare` to reinstall it.
+- The pre-commit hook runs Pint and Prettier on staged files, stages the formatting changes, and preserves unstaged edits. A formatter error blocks the commit.
+- Run `npm run format` to format the codebase manually. Use the project's EditorConfig, Prettier, and Laravel Pint settings in your editor. The VS Code workspace selects Prettier and Laravel Pint when their extensions are installed.
