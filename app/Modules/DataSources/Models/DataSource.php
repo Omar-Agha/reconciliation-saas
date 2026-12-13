@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property int $id
  * @property int $organization_id
+ * @property string|null $account_label
  * @property string $name
  * @property string|null $default_currency
  * @property string|null $timezone

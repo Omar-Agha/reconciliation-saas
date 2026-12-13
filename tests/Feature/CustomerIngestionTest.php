@@ -25,6 +25,10 @@ use App\Modules\Ingestion\Queries\IngestionOverviewQuery;
 use App\Modules\Ingestion\Storage\PruneTemporaryUploads;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use App\Modules\Tenancy\TenantContext;
+use App\Modules\Transactions\Actions\RegisterTransactionSourceContract;
+use App\Modules\Transactions\Enums\TransactionIdentityMode;
+use App\Modules\Transactions\Normalization\SourceIdentityBasis;
+use App\Modules\Transactions\Queries\CustomerSourceIdentity;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -533,4 +537,87 @@ it('uploads corrected bytes to the locked source and preserves duplicate identit
     Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('cancel');
     $stale->call('create')->assertForbidden();
     expect(ImportBatch::count())->toBe(2);
+});
+
+it('preserves signed direction verification on an existing inline mapping and clears disabled or inactive direction fields', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, "date,amount,currency,direction,debit,credit\n2026-02-14,12.34,USD,CRE,,12.34\n");
+    ingestionPanelActor($owner, $source);
+    $path = 'mountedActions.0.data.';
+    $component = Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('mapping')
+        ->assertSet($path.'verify_direction', false);
+    $component->set($path.'verify_direction', true)->assertSet($path.'verify_direction', true);
+    $verified = exampleMappingState(['direction' => 4]);
+    $verified['verify_direction'] = true;
+    $verified['settings'] += ['debit_code' => 'DEB', 'credit_code' => 'CRE'];
+    $component->setActionData($verified)->callMountedAction()->assertHasNoActionErrors();
+    runCustomerStage($batch, 'validate');
+    $validation = $batch->refresh()->validations()->findOrFail($batch->current_validation_id);
+    $saved = $validation->inline_mapping;
+    expect($saved['bindings']['direction'])->toBe(4)->and($saved['settings']['debit_code'])->toBe('DEB');
+    $reopened = Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('mapping')
+        ->assertSet($path.'verify_direction', true)->assertSet($path.'bindings.direction', 4)
+        ->assertSet($path.'settings.credit_code', 'CRE');
+    $reopened->set($path.'verify_direction', false)->assertSet($path.'verify_direction', false)
+        ->assertSet($path.'bindings.direction', null)->assertSet($path.'settings.debit_code', null);
+    $reopened->set($path.'settings.amount_mode', 'unsigned')->set($path.'bindings.direction', 4)->set($path.'settings.credit_code', 'CRE')
+        ->set($path.'settings.amount_mode', 'paired')->assertSet($path.'bindings.direction', null)
+        ->set($path.'settings.amount_mode', 'signed')->assertSet($path.'verify_direction', false)->assertSet($path.'settings.credit_code', null);
+    $submitted = MappingInputs::configuration(['verify_direction' => false] + array_diff_key($verified, ['verify_direction' => true]));
+    expect($submitted['bindings'])->not->toHaveKey('direction')
+        ->and($submitted['settings'])->not->toHaveKeys(['debit_code', 'credit_code'])
+        ->and($validation->fresh()->inline_mapping)->toBe($saved);
+
+    $version = app(TenantContext::class)->runForMember($owner, $source->organization_id, function () use ($owner, $source, $batch, $saved): MappingVersion {
+        $manager = app(ManageMappingTemplates::class);
+        $template = $manager->create($owner, $source->id, 'Existing signed verification');
+
+        return $manager->publishVersion($owner, $source->id, $template->id, $batch->id, $saved);
+    });
+    $other = PublishedImport::create($owner, $source, "date,amount,currency,direction,debit,credit\n2026-02-15,17.00,USD,CRE,,17.00\n");
+    Livewire::test(ViewImport::class, ['record' => $other->id])->callAction('savedMapping', data: ['version' => $version->id])->assertHasNoActionErrors();
+    runCustomerStage($other, 'validate');
+    Livewire::test(ViewImport::class, ['record' => $other->id])->mountAction('mapping')
+        ->assertSet($path.'verify_direction', true)->assertSet($path.'bindings.direction', 4)
+        ->assertSet($path.'settings.credit_code', 'CRE');
+    expect($version->fresh()->configuration)->toBe($saved);
+});
+
+it('guides mapping from the exact source identity while leaving ingestion and reference mapping available', function (): void {
+    [$owner, $stable] = ingestionPanelSource();
+    $row = DataSource::factory()->for($stable->organization)->create();
+    $unconfigured = DataSource::factory()->for($stable->organization)->create();
+    $csv = "date,amount,currency,transaction_id,reference\n2026-02-14,12.34,USD,0001,ORDER-42\n";
+    $batches = array_map(fn (DataSource $source): ImportBatch => PublishedImport::create($owner, $source, $csv), [$stable, $row, $unconfigured]);
+    ingestionPanelActor($owner, $stable);
+    app(TenantContext::class)->runForMember($owner, $stable->organization_id, function () use ($owner, $stable, $row): void {
+        $register = app(RegisterTransactionSourceContract::class);
+        $register->execute($owner, $stable->id, TransactionIdentityMode::StableExternal,
+            new SourceIdentityBasis('private contract issuer', 'Posted payment ID', 'private assurance'));
+        $register->execute($owner, $row->id, TransactionIdentityMode::RowOnly);
+    });
+    $path = 'mountedActions.0.data.';
+    $identities = app(TenantContext::class)->runForMember($owner, $stable->organization_id, function () use ($owner, $row, $unconfigured): array {
+        $identity = app(CustomerSourceIdentity::class);
+
+        return [$identity->forMapping($owner, $row->id), $identity->forMapping($owner, $unconfigured->id)];
+    });
+    expect($identities[0]->mode)->toBe(TransactionIdentityMode::RowOnly)
+        ->and($identities[1]->mode)->toBeNull()->and($identities[1]->canRegister)->toBeTrue();
+    $analyst = User::factory()->create();
+    addTestMember($stable->organization, $analyst, OrganizationRole::Analyst);
+    $identity = app(TenantContext::class)->runForMember($analyst, $stable->organization_id,
+        fn () => app(CustomerSourceIdentity::class)->forMapping($analyst, $stable->id));
+    expect($identity->mappingIdentifierMeaning)->toBe('Posted payment ID')->and($identity->basis)->toBeNull()
+        ->and($identity->issuerSuggestion)->toBeNull()->and($identity->canRegister)->toBeFalse();
+    ingestionPanelActor($analyst, $stable);
+    $mapping = Livewire::test(ViewImport::class, ['record' => $batches[0]->id])->mountAction('mapping');
+    $mapping->set($path.'bindings.external_id', '4')->assertSet($path.'settings.stable_external_id', false)
+        ->set($path.'settings.stable_external_id', true)->assertSet($path.'settings.stable_external_id', true);
+    $mapping->setActionData(exampleMappingState(['reference' => 5]) + ['verify_direction' => false])
+        ->callMountedAction()->assertHasNoActionErrors();
+    runCustomerStage($batches[0], 'validate');
+    $batch = $batches[0]->refresh();
+    expect($batch->status)->toBe(ImportBatchStatus::Ready)
+        ->and($batch->validations()->findOrFail($batch->current_validation_id)->inline_mapping['bindings'])->toMatchArray(['reference' => 5]);
 });

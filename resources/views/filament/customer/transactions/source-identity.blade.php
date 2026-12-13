@@ -11,8 +11,8 @@
             @if ($identity->basis)
                 <dl>
                     @foreach (['namespace', 'identifier_meaning', 'lifetime'] as $field)
-                        <dt>{{ __('transactions.'.$field) }}</dt>
-                        <dd style="overflow-wrap:anywhere"><bdi>{{ $identity->basis[$field] }}</bdi></dd>
+                        <dt>{{ __($field === 'namespace' ? 'transactions.issuer' : 'transactions.'.$field) }}</dt>
+                        <dd style="overflow-wrap:anywhere"><bdi>{{ $field === 'lifetime' && $identity->basis[$field] === \App\Filament\Customer\Transactions\SourceIdentityAction::CONFIRMED_ASSURANCE ? __('transactions.confirmed_id_guarantees') : $identity->basis[$field] }}</bdi></dd>
                     @endforeach
                 </dl>
             @endif

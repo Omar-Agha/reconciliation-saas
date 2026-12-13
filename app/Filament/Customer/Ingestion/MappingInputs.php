@@ -4,14 +4,23 @@ declare(strict_types=1);
 
 namespace App\Filament\Customer\Ingestion;
 
+use App\Filament\Customer\CustomerAccess;
+use App\Filament\Customer\Resources\DataSourceResource;
 use App\Filament\Customer\Resources\ImportBatchResource;
+use App\Models\User;
 use App\Modules\Ingestion\Models\ImportBatch;
 use App\Modules\Ingestion\Validation\FinancialDates;
+use App\Modules\Transactions\Enums\TransactionIdentityMode;
+use App\Modules\Transactions\Queries\CustomerSourceIdentity;
+use App\Modules\Transactions\Queries\SourceIdentityDetails;
 use DateTimeImmutable;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 
@@ -31,17 +40,22 @@ final class MappingInputs
     /** @return list<Section> */
     public static function schema(ImportBatch $batch, bool $showHeaders): array
     {
+        if (! ImportBatchResource::can('validateImport', $batch)) {
+            return [];
+        }
+
         $columns = self::columns($batch, $showHeaders);
         $field = static fn (string $name): Select => Select::make('bindings.'.$name)->label(self::fields()[$name])
             ->options($columns)->native(false)->searchable();
         $paired = static fn (Get $get): bool => $get('settings.amount_mode') === 'paired';
-        $direction = static fn (Get $get): bool => ! $paired($get) &&
-            ($get('settings.amount_mode') === 'unsigned' || filled($get('bindings.direction')));
+        $signed = static fn (Get $get): bool => $get('settings.amount_mode') === 'signed';
+        $direction = static fn (Get $get): bool => $get('settings.amount_mode') === 'unsigned' || ($signed($get) && $get('verify_direction'));
+        $identity = app(CustomerAccess::class)->run(fn (User $actor): SourceIdentityDetails => app(CustomerSourceIdentity::class)
+            ->forMapping($actor, $batch->data_source_id));
         $fixedCurrency = static fn (Get $get): bool => $get('currency_mode') === 'fixed';
         $local = static fn (Get $get): bool => FinancialDates::usesLocalTimezone((string) $get('settings.date_format'));
         $optionalHelp = [
             'external_id' => __('Optional ID assigned to one transaction by the source system. Use a text column to preserve details such as leading zeros.'),
-            'reference' => __('Business reference such as an order or invoice number. Related transactions can share this value.'),
             'settlement_reference' => __('Reference shared by transactions in the same payout or settlement batch.'),
             'gross' => __('Amount before fees or deductions, as supplied by the source.'),
             'fee' => __('Fee recorded by the source. Mapping this field preserves it separately.'),
@@ -52,11 +66,17 @@ final class MappingInputs
             Section::make(__('Required financial fields'))->columns(2)->schema([
                 Select::make('settings.amount_mode')->label(__('Amount convention'))->options(IngestionDisplay::amountModes())
                     ->default('signed')->required()->live()->helperText(self::amountHelp(...))
-                    ->afterStateUpdated(static function (Set $set, ?string $state): void {
+                    ->afterStateUpdated(static function (Set $set, ?string $state, ?string $old): void {
+                        if ($state === $old) {
+                            return;
+                        }
+
+                        $set('verify_direction', false);
                         $inactive = match ($state) {
                             'paired' => ['bindings.amount', 'bindings.direction', 'settings.debit_code', 'settings.credit_code', 'settings.positive_direction'],
                             'unsigned' => ['bindings.debit', 'bindings.credit', 'settings.pair_policy', 'settings.positive_direction'],
-                            default => ['bindings.debit', 'bindings.credit', 'settings.pair_policy'],
+                            default => ['bindings.debit', 'bindings.credit', 'settings.pair_policy', 'bindings.direction',
+                                'settings.debit_code', 'settings.credit_code'],
                         };
                         foreach ($inactive as $path) {
                             $set($path, null);
@@ -70,11 +90,19 @@ final class MappingInputs
                     ->visible($paired)->required(),
                 Select::make('settings.positive_direction')->label(__('Positive amounts indicate'))->options([
                     'credit' => __('Credit'), 'debit' => __('Debit'),
-                ])->visible(fn (Get $get): bool => $get('settings.amount_mode') === 'signed')->required()->live(),
-                $field('direction')->hidden($paired)->live()->required(fn (Get $get): bool => $get('settings.amount_mode') === 'unsigned')
-                    ->helperText(fn (Get $get): string => $get('settings.amount_mode') === 'unsigned'
-                        ? __('This column supplies the debit or credit code for each amount.')
-                        : __('Optional. Map this column to check the source direction against the direction derived from the sign. Both must agree.'))
+                ])->visible($signed)->required()->live(),
+                Toggle::make('verify_direction')->label(__('ingestion.verify_direction'))
+                    ->helperText(__('ingestion.verify_direction_help'))->visible($signed)->default(false)->live()
+                    ->afterStateUpdated(static function (Set $set, bool $state): void {
+                        if (! $state) {
+                            $set('bindings.direction', null);
+                            $set('settings.debit_code', null);
+                            $set('settings.credit_code', null);
+                        }
+                    }),
+                $field('direction')->label(fn (Get $get): string => $signed($get) ? __('ingestion.direction_check') : __('Direction'))
+                    ->visible($direction)->live()->required()
+                    ->helperText(fn (Get $get): ?string => $signed($get) ? null : __('This column supplies the debit or credit code for each amount.'))
                     ->afterStateUpdated(static function (Set $set, mixed $state): void {
                         if (blank($state)) {
                             $set('settings.debit_code', null);
@@ -102,16 +130,49 @@ final class MappingInputs
                 ])->placeholder(__('No thousands separator'))
                     ->helperText(__('Choose the grouping character used in text amounts, such as the comma in 1,234.56 or the period in 1.234,56. Use a different character from the decimal separator.')),
             ]),
-            Section::make(__('Optional fields'))->description(__('Mapped formulas and spreadsheet errors block validation, including in optional fields.'))
-                ->columns(2)->collapsible()->collapsed()->schema([
-                    $field('external_id')->helperText($optionalHelp['external_id'])->live(),
-                    Toggle::make('settings.stable_external_id')->label(__('External IDs must be unique within the file'))
-                        ->helperText(__('Enable only if the source assigns each transaction its own persistent ID. Repeated nonempty IDs in this file will block validation.'))
-                        ->visible(fn (Get $get): bool => filled($get('bindings.external_id'))),
-                    ...array_map(fn (string $name): Select => $field($name)->helperText($optionalHelp[$name] ?? null),
-                        ['reference', 'description', 'settlement_reference', 'gross', 'fee', 'net']),
-                ]),
+            Section::make(__('ingestion.identity_and_matching'))->columns(2)->schema([
+                Text::make(self::identityGuidance($identity))->columnSpanFull(),
+                ...($identity->canRegister ? [
+                    Actions::make([
+                        Action::make('configureSourceIdentity')->label(__('ingestion.configure_identity'))
+                            ->url(DataSourceResource::getUrl('view', ['record' => $identity->sourceId])),
+                    ])->columnSpanFull(),
+                ] : []),
+                $field('external_id')->helperText($identity->mode === TransactionIdentityMode::StableExternal
+                    ? __('ingestion.external_id_format_help') : $optionalHelp['external_id'])->live()
+                    ->afterStateUpdated(static function (Set $set, int|string|null $state, int|string|null $old): void {
+                        if ((string) $state !== (string) $old) {
+                            $set('settings.stable_external_id', false);
+                        }
+                    }),
+                $field('reference')->helperText(__('ingestion.shared_reference_help')),
+                Toggle::make('settings.stable_external_id')->label(__('External IDs must be unique within the file'))
+                    ->helperText(__('Enable only if the source assigns each transaction its own persistent ID. Repeated nonempty IDs in this file will block validation.'))
+                    ->visible(fn (Get $get): bool => filled($get('bindings.external_id')))->live(),
+                Text::make(fn (Get $get): string => filled($get('bindings.external_id'))
+                    ? __('ingestion.normalization_assertion_needed')
+                    : __('ingestion.normalization_external_id_needed'))
+                    ->visible(fn (Get $get): bool => $identity->mode === TransactionIdentityMode::StableExternal
+                        && (! filled($get('bindings.external_id')) || ! $get('settings.stable_external_id')))
+                    ->columnSpanFull(),
+            ]),
+            Section::make(__('ingestion.additional_financial'))->description(__('Mapped formulas and spreadsheet errors block validation, including in optional fields.'))
+                ->columns(2)->collapsible()->collapsed()->schema(
+                    array_map(fn (string $name): Select => $field($name)->helperText($optionalHelp[$name] ?? null),
+                        ['description', 'settlement_reference', 'gross', 'fee', 'net']),
+                ),
         ];
+    }
+
+    private static function identityGuidance(SourceIdentityDetails $identity): string
+    {
+        return match ($identity->mode) {
+            TransactionIdentityMode::StableExternal => $identity->mappingIdentifierMeaning === null
+                ? __('ingestion.mapping_stable_identity')
+                : __('ingestion.mapping_stable_meaning', ['meaning' => $identity->mappingIdentifierMeaning]),
+            TransactionIdentityMode::RowOnly => __('ingestion.mapping_row_identity'),
+            null => __('ingestion.mapping_missing_identity'),
+        };
     }
 
     private static function amountHelp(Get $get): string
@@ -160,7 +221,8 @@ final class MappingInputs
         };
 
         return ['bindings' => $state['bindings'], 'settings' => $settings,
-            'currency_mode' => $currency === 'source' ? 'source' : ($currency === null ? 'mapped' : 'fixed')];
+            'currency_mode' => $currency === 'source' ? 'source' : ($currency === null ? 'mapped' : 'fixed'),
+            'verify_direction' => ($settings['amount_mode'] ?? 'signed') === 'signed' && isset($state['bindings']['direction'])];
     }
 
     /** @param array<string,mixed> $data @return array<string,mixed> */
@@ -173,6 +235,12 @@ final class MappingInputs
             }
         }
         $settings = array_filter($data['settings'] ?? [], fn ($value): bool => $value !== null && $value !== '');
+        if (($settings['amount_mode'] ?? null) === 'signed' && ($data['verify_direction'] ?? null) === false) {
+            unset($bindings['direction'], $settings['debit_code'], $settings['credit_code']);
+        }
+        if (! isset($bindings['external_id'])) {
+            unset($settings['stable_external_id']);
+        }
         if (isset($settings['grouping_separator'])) {
             $settings['grouping_separator'] = match ($settings['grouping_separator']) {
                 'space' => ' ', 'nbsp' => "\u{00a0}", 'nnbsp' => "\u{202f}",

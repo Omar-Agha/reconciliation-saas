@@ -2,13 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Filament\Customer\Resources\DataSourceResource\Pages\ListDataSources;
 use App\Filament\Customer\Resources\DataSourceResource\Pages\ViewDataSource;
 use App\Filament\Customer\Resources\FinancialTransactionResource\Pages\ListTransactions;
 use App\Filament\Customer\Resources\FinancialTransactionResource\Pages\ViewTransaction;
 use App\Filament\Customer\Resources\ImportBatchResource\Pages\ViewImport;
 use App\Filament\Customer\Resources\NormalizationRunResource\Pages\ViewNormalizationRun;
+use App\Filament\Customer\Transactions\SourceIdentityAction;
 use App\Filament\Customer\Transactions\TransactionDisplay;
 use App\Models\User;
+use App\Modules\Audit\Enums\AuditAction;
+use App\Modules\Audit\Models\AuditEvent;
 use App\Modules\DataSources\Actions\ManageDataSources;
 use App\Modules\DataSources\Models\DataSource;
 use App\Modules\Ingestion\Enums\ImportBatchStatus;
@@ -23,6 +27,7 @@ use App\Modules\Transactions\Models\TransactionSourceContract;
 use App\Modules\Transactions\Normalization\CommitNormalization;
 use App\Modules\Transactions\Normalization\NormalizationLifecycle;
 use App\Modules\Transactions\Queries\CustomerObservationHistory;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Bus;
@@ -53,7 +58,8 @@ function transactionMember(DataSource $source, OrganizationRole $role): User
 function registerStableIdentity(): array
 {
     return ['mode' => 'stable_external', 'namespace' => 'private-provider-namespace',
-        'identifier_meaning' => 'One posted transaction', 'lifetime' => 'Unique and never reused', 'confirm' => true];
+        'identifier_meaning' => 'One posted transaction', 'unique_ids' => true, 'persistent_ids' => true,
+        'non_reused_ids' => true, 'confirm' => true];
 }
 
 it('registers a permanent identity contract through the source page for authorized roles', function (OrganizationRole $role): void {
@@ -65,6 +71,54 @@ it('registers a permanent identity contract through the source page for authoriz
         ->assertSee('private-provider-namespace')->assertActionHidden('registerIdentity');
     expect(TransactionSourceContract::query()->where('data_source_id', $source->id)->sole()->identity_mode->value)->toBe('stable_external');
 })->with([OrganizationRole::Owner, OrganizationRole::Admin]);
+
+it('requires explicit permanent ID confirmations and audits the generated contractual basis once', function (): void {
+    $owner = User::factory()->create();
+    $source = DataSource::factory()->for(createTestOrganization($owner))->create(['account_label' => 'Main settlement account']);
+    transactionPanelActor($source, $owner);
+    $component = Livewire::test(ViewDataSource::class, ['record' => $source->id])->mountAction('registerIdentity')
+        ->assertSet('mountedActions.0.data.namespace', 'Main settlement account')
+        ->assertSet('mountedActions.0.data.unique_ids', false)
+        ->assertSet('mountedActions.0.data.persistent_ids', false)
+        ->assertSet('mountedActions.0.data.non_reused_ids', false)
+        ->setActionData(['persistent_ids' => false] + registerStableIdentity())
+        ->callMountedAction()->assertHasActionErrors(['persistent_ids' => 'accepted']);
+    expect(TransactionSourceContract::count())->toBe(0);
+    $component->setActionData(registerStableIdentity())->callMountedAction()->assertHasNoActionErrors();
+    $contract = TransactionSourceContract::query()->sole();
+    expect(json_decode($contract->identity_basis, true, flags: JSON_THROW_ON_ERROR))->toBe([
+        'namespace' => 'private-provider-namespace',
+        'identifier_meaning' => 'One posted transaction',
+        'lifetime' => SourceIdentityAction::CONFIRMED_ASSURANCE,
+    ]);
+    $event = AuditEvent::query()->where('action', AuditAction::TransactionSourceContractApproved->value)->sole();
+    expect($event->actor_user_id)->toBe($owner->id)->and($event->metadata)->toMatchArray([
+        'identity_mode' => 'stable_external', 'data_source_id' => $source->id, 'contract_version' => 1,
+    ]);
+});
+
+it('lists and filters each scoped identity state and offers registration only on eligible rows', function (): void {
+    $stable = NormalizationFixture::create();
+    $row = NormalizationFixture::create(false, $stable);
+    $owner = $stable->fixture->actor;
+    $unconfigured = DataSource::factory()->for($stable->fixture->source->organization)->create(['name' => 'Unconfigured feed']);
+    $foreign = DataSource::factory()->for(createTestOrganization(User::factory()->create()))->create();
+    transactionPanelActor($stable->fixture->source, $owner);
+    $action = TestAction::make('registerIdentity')->table($unconfigured);
+    $table = Livewire::test(ListDataSources::class)->assertSee('Transaction identity')->assertSee('Stable external identity')
+        ->assertSee('Row identity')->assertSee('Not configured')->assertCountTableRecords(3)
+        ->assertActionVisible($action)->assertActionHidden(TestAction::make('registerIdentity')->table($stable->fixture->source));
+    foreach (['stable_external' => $stable->fixture->source, 'row_only' => $row->fixture->source, 'unconfigured' => $unconfigured] as $mode => $expected) {
+        $table->set('tableFilters.transaction_identity.value', $mode)->assertCountTableRecords(1)->assertSee($expected->name);
+    }
+    $table->callAction($action, data: ['mode' => 'row_only', 'confirm' => true])->assertHasNoActionErrors()
+        ->assertCountTableRecords(0);
+    expect(TransactionSourceContract::query()->where('data_source_id', $unconfigured->id)->sole()->identity_mode->value)->toBe('row_only');
+    $this->get('/app/'.$stable->fixture->source->organization_id.'/data-sources/'.$foreign->id)->assertNotFound();
+    $another = DataSource::factory()->for($stable->fixture->source->organization)->create();
+    transactionPanelActor($stable->fixture->source, transactionMember($stable->fixture->source, OrganizationRole::Analyst));
+    Livewire::test(ListDataSources::class)->assertActionHidden(TestAction::make('registerIdentity')->table($another));
+});
 
 it('denies registration at the Livewire boundary to readers and for archived sources', function (): void {
     $owner = User::factory()->create();

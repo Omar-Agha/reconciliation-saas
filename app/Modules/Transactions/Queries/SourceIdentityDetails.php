@@ -20,5 +20,7 @@ final readonly class SourceIdentityDetails
         public ?CarbonImmutable $approvedAt,
         public ?array $basis,
         public bool $canRegister,
+        public ?string $issuerSuggestion,
+        public ?string $mappingIdentifierMeaning,
     ) {}
 }

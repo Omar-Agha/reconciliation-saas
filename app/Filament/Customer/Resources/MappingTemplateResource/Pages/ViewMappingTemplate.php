@@ -49,6 +49,7 @@ final class ViewMappingTemplate extends ViewRecord
                             $set('bindings', []);
                             $set('settings', []);
                             $set('currency_mode', null);
+                            $set('verify_direction', false);
 
                             $mapping = $component->getContainer()->getComponent('mappingFields');
                             if ($mapping instanceof Group) {

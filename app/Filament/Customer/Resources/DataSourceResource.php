@@ -6,12 +6,17 @@ namespace App\Filament\Customer\Resources;
 
 use App\Filament\Customer\CustomerAccess;
 use App\Filament\Customer\Resources\DataSourceResource\Pages;
+use App\Filament\Customer\Transactions\SourceIdentityAction;
+use App\Filament\Customer\Transactions\TransactionDisplay;
 use App\Models\User;
 use App\Modules\DataSources\Actions\ManageDataSources;
 use App\Modules\DataSources\Enums\DataSourceClassification;
 use App\Modules\DataSources\Enums\DataSourceStatus;
 use App\Modules\DataSources\Models\DataSource;
 use App\Modules\DataSources\Queries\DataSourceQuery;
+use App\Modules\Tenancy\Enums\OrganizationPermission;
+use App\Modules\Transactions\Enums\TransactionIdentityMode;
+use App\Modules\Transactions\Queries\CustomerSourceIdentity;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -108,12 +113,23 @@ final class DataSourceResource extends Resource
 
     public static function table(Table $table): Table
     {
+        $mayRegister = app(CustomerAccess::class)->allows(OrganizationPermission::ManageDataSources);
+
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->addSelect([
+                'transaction_identity_mode' => CustomerSourceIdentity::forListedSource()->select('identity_mode'),
+            ]))
             ->columns([
                 TextColumn::make('name')->label(__('Name'))->searchable()->sortable(),
                 TextColumn::make('classification')->label(__('Classification'))->formatStateUsing(fn (DataSourceClassification $state): string => $state->label()),
                 TextColumn::make('status')->label(__('Status'))->formatStateUsing(fn (DataSourceStatus $state): string => $state->label())->badge(),
-                TextColumn::make('account_label')->label(__('Account label'))->searchable()->placeholder(__('Unspecified')),
+                TextColumn::make('transaction_identity_mode')->label(__('transactions.transaction_identity'))->badge()
+                    ->state(fn (DataSource $record): string => $record->getAttribute('transaction_identity_mode') ?? 'unconfigured')
+                    ->formatStateUsing(fn (string $state): string => $state === 'unconfigured' ? __('transactions.identity_not_configured')
+                        : TransactionDisplay::identity(TransactionIdentityMode::from($state)))
+                    ->color(fn (string $state): string => $state === 'stable_external' ? 'info' : 'gray'),
+                TextColumn::make('account_label')->label(__('Account label'))->searchable()->placeholder(__('Unspecified'))
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('name')
             ->filters([
@@ -122,8 +138,21 @@ final class DataSourceResource extends Resource
                     DataSourceStatus::Active->value => DataSourceStatus::Active->label(),
                     DataSourceStatus::Archived->value => DataSourceStatus::Archived->label(),
                 ]),
+                SelectFilter::make('transaction_identity')->label(__('transactions.transaction_identity'))->options([
+                    ...TransactionDisplay::identities(), 'unconfigured' => __('transactions.identity_not_configured'),
+                ])->query(function (Builder $query, array $data): Builder {
+                    $mode = $data['value'] ?? '';
+                    $contract = CustomerSourceIdentity::forListedSource();
+                    if ($mode === 'unconfigured') {
+                        return $query->whereNotExists($contract->toBase());
+                    }
+
+                    return ! is_string($mode) || TransactionIdentityMode::tryFrom($mode) === null ? $query
+                        : $query->whereExists($contract->where('identity_mode', $mode)->toBase());
+                }),
             ])
             ->recordActions([
+                SourceIdentityAction::make(mayRegisterFromTable: $mayRegister),
                 ViewAction::make(),
                 EditAction::make(),
                 Action::make('archive')->label(__('Archive'))->icon(Heroicon::OutlinedArchiveBox)

@@ -371,6 +371,10 @@ Keep one operational execution row per admitted run. Dispatch uses a scoped rese
 
 Use the customer panel's verified member context for every action and direct record read. Keep admission and financial mutations behind their existing application actions. Read progress from a narrow committed status projection and open the sealed report, findings and matches on separately scoped routes. Link participants to existing Transactions lineage and import evidence access. Cursor pagination bounds history and findings. The match detail reads current evidence for the two exact participants and preserves the historical decision. [Customer workflow](PHASE-4.6-CUSTOMER-WORKFLOW.md)
 
+## D044 · Guide import mapping with the source’s registered identity
+
+Resolve mapping guidance from the import’s scoped data source. Members who can configure mappings can see the registered identifier meaning. Full identity assurances remain available to Owner and Admin. The registration form converts explicit permanence, uniqueness and non-reuse confirmations into the existing assurance record. Keep the External ID and its uniqueness assertion optional for ingestion. Stable identity normalization still requires both fields and the existing attestation. [Phase 4.6.1 verification](PHASE-4.6.1-STATUS.md)
+
 ## Open questions by phase
 
 | Resolve by                          | Question                                                                                                                                     | Why it matters                                                                                                                                                                              |
