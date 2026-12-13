@@ -6,8 +6,10 @@ namespace App\Modules\Ingestion\Queries;
 
 use App\Models\User;
 use App\Modules\Ingestion\Mapping\ColumnMapping;
+use App\Modules\Ingestion\Models\ImportParsePublication;
 use App\Modules\Ingestion\Models\ImportRow;
 use App\Modules\Ingestion\Validation\FinancialEvaluators;
+use App\Modules\Ingestion\Validation\FinancialRowEvaluator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 
@@ -49,13 +51,32 @@ final readonly class ImportPreviewQuery
         $settings = $mapping->effectiveSettings($batch->dataSource()->firstOrFail(), $batch, []);
         $evaluator = $this->evaluators->resolve($this->evaluators->currentVersion(), $mapping->bindings, $settings);
 
+        return $this->sample($publication, $mapping->bindings, $evaluator);
+    }
+
+    /** @return MappedSample */
+    public function validated(User $actor, int $batchId, int $validationId): array
+    {
+        $batch = $this->batches->forActor($actor)->findOrFail($batchId);
+        Gate::forUser($actor)->authorize('download', $batch);
+        Gate::forUser($actor)->authorize('confirmImport', $batch);
+        $validation = $batch->validations()->findOrFail($validationId);
+        $mapping = $this->evaluators->pinnedMapping($validation);
+        $evaluator = $this->evaluators->resolve($validation->validator_version, $mapping['bindings'], $validation->effective_settings);
+
+        return $this->sample($validation->publication(), $mapping['bindings'], $evaluator);
+    }
+
+    /** @param array<string,int> $bindings @return MappedSample */
+    private function sample(ImportParsePublication $publication, array $bindings, FinancialRowEvaluator $evaluator): array
+    {
         $rows = $publication->rows()->orderBy('source_position')->limit(5)->get()
-            ->map(static function (ImportRow $row) use ($evaluator, $mapping): array {
-                $missing = array_keys(array_diff($mapping->bindings, array_column($row->cells, 'column')));
+            ->map(static function (ImportRow $row) use ($evaluator, $bindings): array {
+                $missing = array_keys(array_diff($bindings, array_column($row->cells, 'column')));
 
                 return ['position' => $row->source_position, 'missing' => $missing] + $evaluator->interpret($row->cells);
             })->all();
 
-        return ['fields' => array_keys($mapping->bindings), 'rows' => $rows];
+        return ['fields' => array_keys($bindings), 'rows' => $rows];
     }
 }

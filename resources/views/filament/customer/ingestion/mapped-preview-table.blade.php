@@ -21,7 +21,11 @@
                                 {{ __('Invalid') }}
                             @elseif ($value !== null)
                                 {{ mb_strimwidth(is_array($value) ? (string) $value['value'] : ($field === 'direction' ? \App\Filament\Customer\Ingestion\IngestionDisplay::direction($value) : (string) $value), 0, 90, '…') }}
-                            @elseif (in_array($field, $row['missing'], true) || in_array($field, ['transaction_date', 'amount', 'currency', 'direction'], true))
+                            @elseif (in_array($field, $unmapped ?? [], true))
+                                {{ __('ingestion.mapping_unmapped') }}
+                            @elseif (in_array($field, $row['missing'], true))
+                                {{ __('ingestion.sample_value_missing') }}
+                            @elseif ( in_array($field, ['transaction_date', 'amount', 'currency', 'direction'], true))
                                 {{ __('Unavailable') }}
                             @else
                                 {{ __('Empty') }}

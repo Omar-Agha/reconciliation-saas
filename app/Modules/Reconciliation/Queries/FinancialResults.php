@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Reconciliation\Financial\ApplyDisposition;
 use App\Modules\Reconciliation\Financial\FinancialStage;
 use App\Modules\Reconciliation\Matching\FindingOutcome;
+use App\Modules\Reconciliation\Models\ReconciliationMatch;
 use App\Modules\Reconciliation\Models\ReconciliationRun;
 use App\Modules\Reconciliation\ReconciliationAccess;
 use App\Modules\Reconciliation\Runs\MatchingStage;
@@ -18,7 +19,7 @@ use InvalidArgumentException;
 
 final readonly class FinancialResults
 {
-    public function __construct(private ReconciliationAccess $access, private CurrentMatchEvidence $evidence) {}
+    public function __construct(private ReconciliationAccess $access, private CurrentMatchEvidence $evidence, private CustomerReconciliation $customer) {}
 
     public function report(User $actor, int $runId): ?ReconciliationReport
     {
@@ -34,11 +35,14 @@ final readonly class FinancialResults
                     split_part(key,':',3)::integer AS scale,
                     sum((value->>'records')::integer) AS admitted,
                     coalesce(sum((value->>'records')::integer) FILTER (WHERE split_part(key,':',4) = 'accepted'),0) AS accepted,
+                    coalesce(sum((value->>'records')::integer) FILTER (WHERE split_part(key,':',4) = 'already_reconciled'),0) AS previously_reconciled,
                     coalesce(sum((value->>'records')::integer)
                         FILTER (WHERE split_part(key,':',4) NOT IN ('accepted','already_reconciled')),0) AS unresolved,
                     sum((value->>'primary_minor')::numeric)::text AS primary_minor,
                     coalesce(sum((value->>'primary_minor')::numeric)
                         FILTER (WHERE split_part(key,':',4) = 'accepted'),0)::text AS accepted_minor,
+                    coalesce(sum((value->>'primary_minor')::numeric)
+                        FILTER (WHERE split_part(key,':',4) = 'already_reconciled'),0)::text AS previously_reconciled_minor,
                     coalesce(sum((value->>'primary_minor')::numeric)
                         FILTER (WHERE split_part(key,':',4) NOT IN ('accepted','already_reconciled')),0)::text AS unresolved_minor,
                     sum((value->>'discrepancies')::integer) AS discrepancies,
@@ -126,8 +130,44 @@ final readonly class FinancialResults
             $row->decided_at, $row->left_checked_cutoff, $row->right_checked_cutoff,
             $row->left_captured_reference_id, $row->right_captured_reference_id, $row->left_checked_reference_id, $row->right_checked_reference_id,
             $live['participants'][$row->left_transaction_id] ?? null, $live['participants'][$row->right_transaction_id] ?? null,
-            $live['boundary']->sourceSequences[$run->left_source_id] ?? null, $live['boundary']->sourceSequences[$run->right_source_id] ?? null,
+            $live['boundary']->sourceSequences[$run->left_source_id] ?? null, $live['boundary']->sourceSequences[$run->right_source_id] ?? null, (string) $row->delta_minor,
         ), $rows);
+    }
+
+    /** @param list<int> $ids @return array<int,string> */
+    public function listEvidence(User $actor, array $ids): array
+    {
+        if (count($ids) > 50) {
+            throw new InvalidArgumentException('Invalid match list page.');
+        }
+
+        $rows = $this->customer->matches($actor)->whereIntegerInRaw('reconciliation_matches.id', $ids)->get();
+        $result = [];
+        foreach ($rows->chunk(32) as $page) {
+            $participants = [];
+            $pairs = [];
+            foreach ($page as $match) {
+                /** @var ReconciliationMatch $match */
+                $reference = $match->getAttribute('reference_value');
+                if (! is_string($reference)) {
+                    $result[(int) $match->getKey()] = 'unavailable';
+
+                    continue;
+                }
+                $pairs[(int) $match->getKey()] = count($participants);
+                foreach (['left', 'right'] as $side) {
+                    $participants[] = ['source' => (int) $match->getAttribute($side.'_source_id'),
+                        'transaction' => (int) $match->getAttribute($side.'_transaction_id'), 'reference' => $reference];
+                }
+            }
+
+            $current = $this->evidence->checkPage($actor, $participants);
+            foreach ($pairs as $id => $left) {
+                $result[$id] = ReconciliationDecision::evidenceStatus($current[$left] ?? null, $current[$left + 1] ?? null);
+            }
+        }
+
+        return $result;
     }
 
     private function run(User $actor, int $runId): ReconciliationRun

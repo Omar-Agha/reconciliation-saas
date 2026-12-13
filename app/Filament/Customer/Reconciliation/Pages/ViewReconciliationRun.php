@@ -8,8 +8,8 @@ use App\Filament\Customer\CustomerAccess;
 use App\Filament\Customer\Reconciliation\RunActions;
 use App\Filament\Customer\Resources\ReconciliationRunResource;
 use App\Models\User;
-use App\Modules\Reconciliation\Queries\CustomerReconciliation;
 use App\Modules\Reconciliation\Queries\ExecutionStatus;
+use App\Modules\Reconciliation\Queries\FinancialResults;
 use App\Modules\Reconciliation\Queries\Runs;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
@@ -24,7 +24,7 @@ final class ViewReconciliationRun extends ViewRecord
 
     public function getTitle(): string
     {
-        return __('reconciliation.run_number', ['id' => $this->getRecord()->getKey()]);
+        return (string) $this->getRecord()->getAttribute('configuration_name');
     }
 
     protected function getHeaderActions(): array
@@ -38,10 +38,12 @@ final class ViewReconciliationRun extends ViewRecord
         $status = $this->progress();
 
         return app(CustomerAccess::class)->run(function (User $actor) use ($status): array {
-            $record = app(CustomerReconciliation::class)->runs($actor)->findOrFail($status->run->id);
+            $record = $this->getRecord();
 
             return ['status' => $status, 'run' => $status->run,
-                'policy' => app(Runs::class)->policyVersion($actor, $status->run->id),
+                'policy' => $status->reportAvailable ? app(Runs::class)->policyVersion($actor, $status->run->id) : null,
+                'policyNumber' => $record->getAttribute('policy_number'),
+                'report' => $status->reportAvailable ? app(FinancialResults::class)->report($actor, $status->run->id) : null,
                 'leftName' => $record->getAttribute('left_name'), 'rightName' => $record->getAttribute('right_name'),
                 'configurationName' => $record->getAttribute('configuration_name')];
         });

@@ -375,6 +375,14 @@ Use the customer panel's verified member context for every action and direct rec
 
 Resolve mapping guidance from the import’s scoped data source. Members who can configure mappings can see the registered identifier meaning. Full identity assurances remain available to Owner and Admin. The registration form converts explicit permanence, uniqueness and non-reuse confirmations into the existing assurance record. Keep the External ID and its uniqueness assertion optional for ingestion. Stable identity normalization still requires both fields and the existing attestation. [Phase 4.6.1 verification](PHASE-4.6.1-STATUS.md)
 
+## D045 · Assess downstream readiness before freezing an import
+
+Read the exact validation and approved source identity to present independent validation, normalization and automatic reconciliation prerequisites. An unmapped reference is a preparation warning. A validation with blocking errors remains ineligible for preparation. The review shows a bounded authorized sample evaluated by the exact historical evaluator with its pinned settings. Preserve the immutable Prepared mapping, original evidence and existing normalization admission. Historical mapping correction and controlled evidence enrichment require a separate architecture review.
+
+## D046 · Present financial relationships from sealed and scoped evidence
+
+Combine the published report buckets for display only within the same currency and stored scale. Aggregate amounts as exact minor-unit integers and keep discrepancies separate from source totals. Preserve one findings row per admitted source record. A comparison uses a persisted reciprocal pair, and a previous decision link uses a claim at the run’s pinned purpose revision. Current evidence checks run for the bounded list page or a single match. They leave the original decision and claims intact. [Phase 4.6.2 verification](PHASE-4.6.2-STATUS.md)
+
 ## Open questions by phase
 
 | Resolve by                          | Question                                                                                                                                     | Why it matters                                                                                                                                                                              |

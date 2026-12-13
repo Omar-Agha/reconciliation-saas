@@ -32,13 +32,46 @@ final readonly class CurrentMatchEvidence
             throw new InvalidArgumentException('Invalid current evidence batch.');
         }
         $boundary = $this->inputs->capture($actor, $firstSource, $secondSource);
-        $probes = [];
-        foreach ($participants as $item) {
-            $cutoff = $boundary->sourceSequences[$item['source']] ?? throw new InvalidArgumentException('Invalid current evidence source.');
-            $probes[] = [...$item, 'cutoff' => $cutoff];
+        $byProbe = $this->checkAtBoundary($boundary, $participants);
+        $byTransaction = [];
+        foreach ($byProbe as $key => $evidence) {
+            $byTransaction[$participants[$key]['transaction']] = $evidence;
         }
 
-        $result = ['boundary' => $boundary, 'participants' => []];
+        return ['boundary' => $boundary, 'participants' => $byTransaction];
+    }
+
+    /**
+     * Read a customer page with several source pairs or different purpose-specific references to the same transaction.
+     *
+     * @param  list<array{source:int,transaction:int,reference:string}>  $participants
+     * @return array<int,CurrentParticipantEvidence>
+     */
+    public function checkPage(User $actor, array $participants): array
+    {
+        if (count($participants) > 64) {
+            throw new InvalidArgumentException('Invalid current evidence batch.');
+        }
+        if ($participants === []) {
+            return [];
+        }
+
+        return $this->checkAtBoundary($this->inputs->captureSources($actor, array_column($participants, 'source')), $participants);
+    }
+
+    /**
+     * @param  list<array{source:int,transaction:int,reference:string}>  $participants
+     * @return array<int,CurrentParticipantEvidence>
+     */
+    private function checkAtBoundary(PublishedInputBoundary $boundary, array $participants): array
+    {
+        $probes = [];
+        foreach ($participants as $index => $item) {
+            $cutoff = $boundary->sourceSequences[$item['source']] ?? throw new InvalidArgumentException('Invalid current evidence source.');
+            $probes[] = [...$item, 'cutoff' => $cutoff, 'probe' => $index];
+        }
+
+        $result = [];
         if ($probes === []) {
             return $result;
         }
@@ -48,7 +81,7 @@ final readonly class CurrentMatchEvidence
         $rejection = $cutoff($this->eligibility->canonicalRejections($boundary->organizationId));
 
         try {
-            $rows = DB::query()->fromRaw('jsonb_to_recordset(?::jsonb) AS p(source bigint, transaction bigint, reference text, cutoff bigint)',
+            $rows = DB::query()->fromRaw('jsonb_to_recordset(?::jsonb) AS p(source bigint, transaction bigint, reference text, cutoff bigint, probe integer)',
                 [json_encode($probes, JSON_THROW_ON_ERROR)])
                 ->leftJoinLateral(DB::table('financial_transactions as f')
                     ->join('normalization_executions as e', fn (JoinClause $join): JoinClause => $join
@@ -60,7 +93,7 @@ final readonly class CurrentMatchEvidence
                     ->whereIn('e.status', NormalizationStatus::PUBLISHED)
                     ->select('f.id', 'f.organization_id', 'f.data_source_id', 'f.amount_minor', 'f.stable_external_id')->offset(0),
                     'financial_transactions')
-                ->selectRaw('p.transaction, financial_transactions.id AS canonical_id,
+                ->selectRaw('p.probe, financial_transactions.id AS canonical_id,
                     financial_transactions.amount_minor = 0 AS zero_amount,
                     financial_transactions.stable_external_id IS NULL AS row_identity')
                 ->selectSub($conflict, 'conflict_id')->selectSub($rejection, 'rejection_id')
@@ -100,7 +133,7 @@ final readonly class CurrentMatchEvidence
                 $row->required_seen === true => RequiredReferenceState::Valid,
                 default => RequiredReferenceState::Unavailable,
             };
-            $result['participants'][$row->transaction] = new CurrentParticipantEvidence(
+            $result[$row->probe] = new CurrentParticipantEvidence(
                 $holds, $row->conflict_id, $row->rejection_id, $state, $row->witness, $row->other_witness,
             );
         }

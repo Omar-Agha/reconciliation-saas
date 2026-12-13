@@ -3,13 +3,16 @@
     use App\Filament\Customer\Resources\FinancialTransactionResource;
     use App\Filament\Customer\Resources\ReconciliationMatchResource;
     use App\Filament\Customer\Resources\ReconciliationRunResource;
-    use App\Modules\Reconciliation\Matching\CompetitorBlocker;
-    use App\Modules\Reconciliation\Runs\CapturedInput;
-    use App\Modules\Transactions\Enums\EligibilityReason;
+    use App\Modules\Reconciliation\Runs\RunSide;
     $url = ReconciliationRunResource::getUrl('findings', ['record' => $runId]);
 @endphp
 <x-filament-panels::page>
-    <x-filament::link :href="ReconciliationRunResource::getUrl('view', ['record' => $runId])">{{ __('reconciliation.back_run') }}</x-filament::link>
+    <nav aria-label="{{ __('reconciliation.run_navigation') }}" style="display:flex;flex-wrap:wrap;gap:1rem">
+        <x-filament::link :href="ReconciliationRunResource::getUrl('view', ['record' => $runId])">{{ __('reconciliation.run_overview') }}</x-filament::link>
+        @if ($published)
+            <x-filament::link :href="ReconciliationRunResource::getUrl('summary', ['record' => $runId])">{{ __('reconciliation.report') }}</x-filament::link>
+        @endif
+    </nav>
     @if (! $ready)
         <p>{{ __('reconciliation.findings_pending') }}</p>
     @else
@@ -17,8 +20,8 @@
             <label style="display:grid;gap:0.25rem">
                 {{ __('reconciliation.side') }}
                 <x-filament::input.wrapper><x-filament::input.select name="side">
-                    <option value="left" @selected($selectedSide->value === 'left')>{{ __('reconciliation.left_source') }}</option>
-                    <option value="right" @selected($selectedSide->value === 'right')>{{ __('reconciliation.right_source') }}</option>
+                    <option value="left" @selected($selectedSide->value === 'left')>{{ $leftName }}</option>
+                    <option value="right" @selected($selectedSide->value === 'right')>{{ $rightName }}</option>
                 </x-filament::input.select></x-filament::input.wrapper>
             </label>
             <label style="display:grid;gap:0.25rem">
@@ -32,63 +35,53 @@
             </label>
             <x-filament::button type="submit">{{ __('reconciliation.filter') }}</x-filament::button>
         </form>
-        @if ($selected !== null)
-            <x-filament::section :heading="__('reconciliation.finding_detail')">
-                <p>{{ __('reconciliation.outcomes.' . $selected->outcome) }} · {{ $sourceName }} · <bdi dir="ltr">{{ $selected->civil_date }}</bdi></p>
-                <p>{{ __('reconciliation.amount') }} <bdi dir="ltr">{{ Display::amount((string) $selected->amount_minor, $selected->currency_scale, $selected->currency_code) }}</bdi></p>
-                @if ($selected->reference_ambiguous)
-                    <p>{{ __('reconciliation.reference_ambiguous') }}</p>
-                @endif
-                @if (($selected->blockers & CompetitorBlocker::OutsideReportingScope->value) !== 0)
-                    <p>{{ __('reconciliation.outside_period') }}</p>
-                @endif
-                @foreach (EligibilityReason::cases() as $reason)
-                    @if (($selected->ineligibility_mask & CapturedInput::reasonMask([$reason])) !== 0)
-                        <p>{{ __('reconciliation.reason.' . $reason->value) }}</p>
-                    @endif
-                @endforeach
-                @if ($selected->counterpart_id !== null)
-                    <p>{{ __('reconciliation.counterpart') }} <bdi dir="ltr">{{ $selected->counterpart_date }}</bdi>
-                        · <bdi dir="ltr">{{ Display::amount((string) $selected->counterpart_minor, $selected->counterpart_scale, $selected->counterpart_currency) }}</bdi></p>
-                    <x-filament::link :href="FinancialTransactionResource::getUrl('view', ['record' => $selected->counterpart_id])">{{ __('reconciliation.counterpart_transaction') }}</x-filament::link>
-                @endif
-                @if ($selected->delta_minor !== null)
-                    <p>{{ __('reconciliation.signed_difference') }} <bdi dir="ltr">{{ Display::amount((string) $selected->delta_minor, $selected->currency_scale, $selected->currency_code) }}</bdi></p>
-                @endif
-                @if ($selected->applied_match_id !== null)
-                    <x-filament::link :href="ReconciliationMatchResource::getUrl('view', ['record' => $selected->applied_match_id])">{{ __('reconciliation.match') }}</x-filament::link>
-                @endif
-                @php $samples = json_decode($selected->samples, true, flags: JSON_THROW_ON_ERROR); @endphp
-                @if ($samples !== [])
-                    <p style="margin-block-start:0.5rem">{{ __('reconciliation.candidate_samples') }}</p>
-                    <div style="display:flex;flex-wrap:wrap;gap:0.75rem">
-                        @foreach ($samples as $candidate)
-                            <x-filament::link :href="FinancialTransactionResource::getUrl('view', ['record' => $candidate])">{{ __('reconciliation.sample_number', ['number' => $loop->iteration]) }}</x-filament::link>
-                        @endforeach
-                    </div>
-                @endif
-            </x-filament::section>
+        @if ($details !== null)
+            @include('filament.customer.reconciliation.finding-detail')
         @endif
         <x-filament::section :heading="$sourceName">
             @if ($findings->isEmpty())
                 <p>{{ __('reconciliation.no_findings') }}</p>
             @else
+                <p style="margin-block-end:0.75rem">{{ __('reconciliation.finding_scope') }}</p>
                 <div style="overflow-x:auto;max-inline-size:100%" tabindex="0" role="region" aria-label="{{ __('reconciliation.findings') }}">
                     <table style="inline-size:100%;text-align:start;font-size:0.875rem">
                         <caption class="sr-only">{{ __('reconciliation.findings') }}</caption>
                         <thead><tr class="text-start">
-                            @foreach (['date', 'amount', 'reference', 'outcome', 'transaction'] as $name)
-                                <th scope="col" style="padding:0.5rem 0.75rem;text-align:start">{{ __('reconciliation.' . $name) }}</th>
+                            @foreach ([__('reconciliation.reference'), $leftName, $rightName, __('reconciliation.signed_difference'), __('reconciliation.outcome')] as $name)
+                                <th scope="col" style="padding:0.5rem 0.75rem;text-align:start">{{ $name }}</th>
                             @endforeach
                         </tr></thead>
                         <tbody>
-                            @foreach ($findings as $finding)
+                            @foreach ($findings as $result)
+                                @php
+                                    $own = [$result->transaction_id, $result->civil_date, $result->amount_minor, $result->currency_scale, $result->currency_code];
+                                    $mate = [$result->counterpart_id, $result->counterpart_date, $result->counterpart_minor, $result->counterpart_scale, $result->counterpart_currency];
+                                @endphp
                                 <tr style="border-block-start:1px solid color-mix(in srgb,currentColor 14%,transparent)">
-                                    <td style="white-space:nowrap;padding:0.5rem 0.75rem"><bdi dir="ltr">{{ $finding->civil_date }}</bdi></td>
-                                    <td style="white-space:nowrap;padding:0.5rem 0.75rem"><bdi dir="ltr">{{ Display::amount((string) $finding->amount_minor, $finding->currency_scale, $finding->currency_code) }}</bdi></td>
-                                    <td style="padding:0.5rem 0.75rem"><bdi>{{ $finding->reference_value ?? '—' }}</bdi></td>
-                                    <td style="padding:0.5rem 0.75rem"><x-filament::link :href="request()->fullUrlWithQuery(['finding' => $finding->transaction_id])">{{ __('reconciliation.outcomes.' . $finding->outcome) }}</x-filament::link></td>
-                                    <td style="padding:0.5rem 0.75rem"><x-filament::link :href="FinancialTransactionResource::getUrl('view', ['record' => $finding->transaction_id])">{{ __('reconciliation.transaction') }}</x-filament::link></td>
+                                    <td style="padding:0.5rem 0.75rem;overflow-wrap:anywhere"><bdi>{{ $result->reference_value ?? ($result->reference_ambiguous ? __('transactions.ambiguous') : __('transactions.missing')) }}</bdi></td>
+                                    @foreach ($selectedSide === RunSide::Left ? [$own, $mate] : [$mate, $own] as [$transactionId, $date, $minor, $scale, $code])
+                                        <td style="padding:0.5rem 0.75rem;white-space:nowrap">
+                                            @if ($transactionId !== null)
+                                                <x-filament::link :href="FinancialTransactionResource::getUrl('view', ['record' => $transactionId])"><bdi>{{ Display::amount((string) $minor, $scale, $code) }}</bdi></x-filament::link>
+                                                <div><bdi>{{ $date }}</bdi></div>
+                                            @else
+                                                <span aria-label="{{ __('reconciliation.no_established_counterpart') }}">—</span>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                    <td style="padding:0.5rem 0.75rem;white-space:nowrap">
+                                        @if ($result->delta_minor !== null)
+                                            <bdi>{{ Display::amount((string) $result->delta_minor, $result->currency_scale, $result->currency_code) }}</bdi>
+                                        @else
+                                            —
+                                        @endif
+                                    </td>
+                                    <td style="padding:0.5rem 0.75rem">
+                                        <x-filament::link :href="request()->fullUrlWithQuery(['finding' => $result->transaction_id])">{{ __('reconciliation.outcomes.' . $result->outcome) }}</x-filament::link>
+                                        @if ($result->previous_match_id)
+                                            <div><x-filament::link :href="ReconciliationMatchResource::getUrl('view', ['record' => $result->previous_match_id])">{{ __('reconciliation.previous_match_link') }}</x-filament::link></div>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>

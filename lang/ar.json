@@ -1,4 +1,8 @@
 {
+    "Valid records": "السجلات الصالحة",
+    "Invalid records": "السجلات غير الصالحة",
+    "Return to import": "العودة إلى الاستيراد",
+    "Revise mapping": "مراجعة الربط",
     "Active": "نشط",
     "Amount": "المبلغ",
     "Archived": "مؤرشف",

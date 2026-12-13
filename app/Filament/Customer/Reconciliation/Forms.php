@@ -5,21 +5,31 @@ declare(strict_types=1);
 namespace App\Filament\Customer\Reconciliation;
 
 use App\Filament\Customer\CustomerAccess;
+use App\Filament\Customer\Ingestion\IngestionDisplay;
 use App\Filament\Customer\Transactions\TransactionDisplay;
 use App\Models\User;
 use App\Modules\DataSources\Models\DataSource;
 use App\Modules\Reconciliation\ConfigurationStatus;
 use App\Modules\Reconciliation\Policy\DirectionPair;
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
+use App\Modules\Reconciliation\Queries\ConfigurationDetails;
+use App\Modules\Reconciliation\Queries\Configurations;
 use App\Modules\Reconciliation\Queries\CustomerReconciliation;
+use App\Modules\Reconciliation\Runs\RunRequest;
 use App\Modules\Transactions\Money\CurrencyCatalog;
+use Closure;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
 final class Forms
@@ -78,35 +88,152 @@ final class Forms
     }
 
     /** @return list<Component> */
-    public static function policy(): array
+    public static function policy(ConfigurationDetails $configuration): array
     {
+        $directionOptions = [];
+        foreach (DirectionPair::cases() as $pair) {
+            [$left, $right] = explode('_', $pair->value);
+            $directionOptions[$pair->value] = __('reconciliation.oriented_direction', [
+                'left' => $configuration->left['name'], 'left_direction' => IngestionDisplay::direction($left),
+                'right' => $configuration->right['name'], 'right_direction' => IngestionDisplay::direction($right),
+            ]);
+        }
+
         return [
-            CheckboxList::make('direction_pairs')->label(__('reconciliation.directions'))
-                ->options(Display::options('direction', DirectionPair::cases()))->required(),
-            Select::make('max_forward_days')->label(__('reconciliation.forward_delay'))->options([
+            Section::make(__('reconciliation.policy_fixed_heading'))->columns(2)->compact()->schema([
+                Text::make(__('reconciliation.policy_fixed_reference')),
+                Text::make(__('reconciliation.policy_fixed_amount')),
+                Text::make(__('reconciliation.policy_fixed_cardinality')),
+                Text::make(__('reconciliation.policy_fixed_currency')),
+            ]),
+            CheckboxList::make('direction_pairs')->label(__('reconciliation.directions'))->options($directionOptions)->required()
+                ->helperText(__('reconciliation.oriented_direction_help', [
+                    'left' => $configuration->left['name'], 'left_role' => $configuration->left['role']->label(),
+                    'right' => $configuration->right['name'], 'right_role' => $configuration->right['role']->label(),
+                ])),
+            Select::make('max_forward_days')->label(__('reconciliation.delay_label'))->options([
                 0 => __('reconciliation.same_day'),
                 1 => __('reconciliation.days', ['count' => 1]),
                 2 => __('reconciliation.days', ['count' => 2]),
                 3 => __('reconciliation.days', ['count' => 3]),
-            ])->required()->default(0),
+            ])->required()->default(0)->live()->helperText(function (Get $get) use ($configuration): string {
+                $monday = now()->startOfWeek();
+                $delay = min(3, max(0, (int) $get('max_forward_days')));
+
+                return __('reconciliation.delay_example', ['left' => $configuration->left['name'], 'right' => $configuration->right['name'],
+                    'from' => $monday->translatedFormat('l'), 'through' => $monday->copy()->addDays($delay)->translatedFormat('l')]);
+            }),
         ];
     }
 
     /** @return list<Component> */
-    public static function admission(bool $selectConfiguration): array
+    public static function admission(?ConfigurationDetails $configuration): array
     {
         $codes = app(CurrencyCatalog::class)->supportedCodes();
+        $loaded = [];
+        $selected = static function (Get $get) use ($configuration, &$loaded): ?ConfigurationDetails {
+            if ($configuration !== null) {
+                return $configuration;
+            }
+            $id = TransactionDisplay::filterId($get('configuration_id'));
+            if ($id === null) {
+                return null;
+            }
+            if (! array_key_exists($id, $loaded)) {
+                try {
+                    $loaded[$id] = app(CustomerAccess::class)->run(fn (User $actor): ConfigurationDetails => app(Configurations::class)->find($actor, $id));
+                } catch (ModelNotFoundException) {
+                    $loaded[$id] = null;
+                }
+            }
+
+            return $loaded[$id];
+        };
 
         return [
-            ...($selectConfiguration ? [self::configuration(active: true)] : []),
+            ...($configuration === null ? [self::configuration(active: true)->live()] : []),
+            Text::make(function (Get $get) use ($selected): string {
+                $configuration = $selected($get);
+
+                return $configuration?->activePolicy === null ? __('reconciliation.select_policy_configuration')
+                    : __('reconciliation.admission_policy', [
+                        'left' => $configuration->left['name'], 'right' => $configuration->right['name'],
+                        'version' => $configuration->activePolicy->number, 'days' => $configuration->activePolicy->policy->maxForwardDays,
+                        'directions' => implode(', ', array_map(
+                            fn (string $pair): string => __('reconciliation.direction.'.$pair), Display::directions($configuration->activePolicy->policy),
+                        )),
+                    ]);
+            }),
             Hidden::make('request_uuid')->default(fn (): string => (string) Str::uuid())->rules(['required', 'uuid']),
-            DatePicker::make('left_from')->label(__('reconciliation.left_from'))->required(),
-            DatePicker::make('left_through')->label(__('reconciliation.left_through'))->required(),
-            Toggle::make('independent')->label(__('reconciliation.independent_periods'))->live(),
-            DatePicker::make('right_from')->label(__('reconciliation.right_from'))->visible(fn (Get $get): bool => (bool) $get('independent'))->required(),
-            DatePicker::make('right_through')->label(__('reconciliation.right_through'))->visible(fn (Get $get): bool => (bool) $get('independent'))->required(),
-            Select::make('currency_code')->label(__('reconciliation.currency'))->searchable()->options(array_combine($codes, $codes)),
+            Select::make('period_preset')->label(__('reconciliation.period'))->options([
+                'last_week' => __('reconciliation.period_last_week'),
+                'month_to_date' => __('reconciliation.period_month_to_date'),
+                'previous_month' => __('reconciliation.period_previous_month'),
+                'custom' => __('reconciliation.period_custom'),
+            ])->default('month_to_date')->dehydrated(false)->live()->afterStateUpdated(function (Set $set, ?string $state): void {
+                if ($state === null || $state === 'custom') {
+                    return;
+                }
+                [$from, $through] = self::preset($state);
+                $set('left_from', $from);
+                $set('left_through', $through);
+                $set('right_from', $from);
+                $set('right_through', $through);
+            }),
+            self::periodFields('left', $selected),
+            Toggle::make('independent')->label(__('reconciliation.independent_periods'))->live()
+                ->helperText(__('reconciliation.shared_period_default'))
+                ->afterStateUpdated(function (Get $get, Set $set, bool $state): void {
+                    if ($state && blank($get('right_from')) && blank($get('right_through'))) {
+                        $set('right_from', $get('left_from'));
+                        $set('right_through', $get('left_through'));
+                    }
+                }),
+            self::periodFields('right', $selected)->visible(fn (Get $get): bool => (bool) $get('independent')),
+            Select::make('currency_code')->label(__('reconciliation.currency'))->searchable()->options(array_combine($codes, $codes))
+                ->helperText(__('reconciliation.currency_optional')),
+            Section::make(__('reconciliation.before_start'))->compact()->collapsible()->collapsed()->schema([
+                Text::make(__('reconciliation.admission_help')),
+            ]),
         ];
+    }
+
+    private static function periodFields(string $side, Closure $selected): Group
+    {
+        $dateField = static fn (string $end, string $label): DatePicker => DatePicker::make($side.'_'.$end)->label(
+            static fn (Get $get): string => __($label, ['source' => $selected($get)?->{$side}['name'] ?? __('reconciliation.'.$side.'_source')]),
+        )->required()->live()->afterStateUpdated(static fn (Set $set) => $set('period_preset', 'custom'));
+
+        $start = $dateField('from', 'reconciliation.source_period_start');
+        $through = $dateField('through', 'reconciliation.source_period_end')->helperText(static function (Get $get) use ($side): ?string {
+            $from = (string) $get($side.'_from');
+            $through = (string) $get($side.'_through');
+            if ($from === '' || $through === '') {
+                return __('reconciliation.period_required');
+            }
+
+            return RunRequest::validRange($from, $through) ? null : __('Choose a valid inclusive date range of up to 366 calendar days.');
+        });
+
+        if ($side === 'left') {
+            $start->default(fn (): string => self::preset('month_to_date')[0]);
+            $through->default(fn (): string => self::preset('month_to_date')[1]);
+        }
+
+        return Group::make([$start, $through])->columns(2);
+    }
+
+    /** @return array{string,string} */
+    private static function preset(string $preset): array
+    {
+        $today = now();
+        $previousMonth = $today->copy()->startOfMonth()->subDay();
+
+        return match ($preset) {
+            'last_week' => [$today->copy()->subDays(6)->toDateString(), $today->toDateString()],
+            'previous_month' => [$previousMonth->copy()->startOfMonth()->toDateString(), $previousMonth->toDateString()],
+            default => [$today->copy()->startOfMonth()->toDateString(), $today->toDateString()],
+        };
     }
 
     private static function purpose(Get $get): ?ReconciliationPurpose

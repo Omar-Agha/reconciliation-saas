@@ -12,6 +12,7 @@ use App\Modules\Reconciliation\Actions\AdmitRun;
 use App\Modules\Reconciliation\Actions\CancelReconciliation;
 use App\Modules\Reconciliation\Actions\RetryReconciliation;
 use App\Modules\Reconciliation\Execution\RetryIntent;
+use App\Modules\Reconciliation\Queries\ConfigurationDetails;
 use App\Modules\Reconciliation\Queries\ExecutionStatus;
 use App\Modules\Reconciliation\Queries\ReconciliationExecutionStatus;
 use App\Modules\Reconciliation\Runs\RunRequest;
@@ -25,15 +26,16 @@ use LogicException;
 
 final class RunActions
 {
-    public static function start(?int $configuration = null, bool $eligible = true): Action
+    public static function start(?ConfigurationDetails $configuration = null, bool $eligible = true): Action
     {
         return Action::make('start')->label(__('reconciliation.start'))
             ->visible(fn (): bool => $eligible && app(CustomerAccess::class)->allows(OrganizationPermission::ExecuteReconciliation))
-            ->modalDescription(__('reconciliation.admission_help'))->schema(Forms::admission($configuration === null))
+            ->modalWidth('3xl')->modalDescription(__('reconciliation.transaction_period_help'))
+            ->modalSubmitActionLabel(__('reconciliation.start'))->schema(Forms::admission($configuration))
             ->action(function (array $data, Action $action) use ($configuration): void {
                 try {
                     $request = new RunRequest(
-                        $configuration ?? TransactionDisplay::filterId($data['configuration_id'] ?? null) ?? 0,
+                        $configuration->id ?? TransactionDisplay::filterId($data['configuration_id'] ?? null) ?? 0,
                         (string) $data['left_from'], (string) $data['left_through'],
                         (string) ($data['independent'] ? ($data['right_from'] ?? '') : $data['left_from']),
                         (string) ($data['independent'] ? ($data['right_through'] ?? '') : $data['left_through']),

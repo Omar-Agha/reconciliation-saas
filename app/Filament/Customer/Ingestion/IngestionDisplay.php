@@ -162,6 +162,7 @@ final class IngestionDisplay
                     default => __(Str::headline($key)),
                 };
                 $out[$label] = match (true) {
+                    $key === 'date_format' && $value === 'excel_serial' => __('Excel date serial (whole days)'),
                     $key === 'amount_mode' => self::amountModes()[$value] ?? (string) $value,
                     $key === 'positive_direction' => self::direction((string) $value),
                     $key === 'pair_policy' => self::pairPolicies()[$value] ?? (string) $value,

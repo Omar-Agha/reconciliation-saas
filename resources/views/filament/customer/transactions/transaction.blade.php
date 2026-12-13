@@ -9,7 +9,7 @@
             <div><dt>{{ __('transactions.primary_amount') }}</dt><dd><strong><bdi>{{ Display::exact($transaction['amount'], $transaction['scale']) }} {{ $transaction['currency'] }}</bdi></strong></dd></div>
             <div><dt>{{ __('transactions.scale') }}</dt><dd>{{ $transaction['scale'] }}</dd></div>
             <div><dt>{{ __('transactions.direction') }}</dt><dd>{{ __('transactions.direction_value.'.($transaction['direction']?->value ?? 'unknown')) }}</dd></div>
-            <div><dt>{{ __('transactions.civil_date') }}</dt><dd><bdi>{{ $transaction['date'] }}</bdi></dd></div>
+            <div><dt>{{ __('Transaction date') }}</dt><dd><bdi>{{ $transaction['date'] }}</bdi></dd></div>
             <div><dt>{{ __('transactions.timestamp') }}</dt><dd>
                 @if ($evidence->instantAmbiguous)
                     {{ __('transactions.ambiguous') }}

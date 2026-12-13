@@ -27,7 +27,7 @@ final class ConfigurationActions
     public static function create(): Action
     {
         return Action::make('create_configuration')->label(__('reconciliation.create_configuration'))
-            ->visible(self::canManage(...))->modalDescription(__('reconciliation.orientation'))
+            ->visible(self::canManage(...))->modalSubmitActionLabel(__('reconciliation.create_configuration'))->modalDescription(__('reconciliation.orientation'))
             ->schema([
                 self::name(),
                 Select::make('purpose')->label(__('reconciliation.purpose'))
@@ -68,7 +68,7 @@ final class ConfigurationActions
             self::mutation('publish', $id, $available && $configuration->status !== ConfigurationStatus::Archived,
                 fn (ManageConfigurations $manage, User $actor, array $data) => $manage->publishAndActivate($actor, $id, MatchingPolicy::fromInput([
                     'direction_pairs' => array_values($data['direction_pairs']), 'max_forward_days' => (int) $data['max_forward_days'],
-                ])))->schema(Forms::policy())->modalDescription(__('reconciliation.fixed_policy'))
+                ])))->schema(Forms::policy($configuration))->modalWidth('3xl')->modalSubmitActionLabel(__('reconciliation.publish'))
                 ->fillForm(['direction_pairs' => $policy === null ? [] : Display::directions($policy), 'max_forward_days' => $policy->maxForwardDays ?? 0]),
             self::mutation('archive', $id, $configuration->status === ConfigurationStatus::Active,
                 fn (ManageConfigurations $manage, User $actor) => $manage->archive($actor, $id))->requiresConfirmation(),

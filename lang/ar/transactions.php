@@ -2,9 +2,10 @@
 
 return [
     'navigation' => 'المعاملات',
-    'transactions' => 'المعاملات',
-    'transaction' => 'معاملة',
-    'numbered_transaction' => 'المعاملة رقم :id',
+    'transactions' => 'معاملات المصادر',
+    'source_transactions_help' => 'ينتمي كل سجل إلى مصدره الأصلي. وتظل السجلات المرتبطة مستقلة، وتربطها التسوية لغرض مالي. اقرأ المبالغ داخل كل مصدر لفهم ما أبلغ عنه ذلك المصدر.',
+    'transaction' => 'معاملة مصدر',
+    'numbered_transaction' => 'معاملة المصدر رقم :id',
     'transaction_id' => 'معرّف المعاملة',
     'run' => 'عملية توحيد',
     'runs' => 'عمليات التوحيد',

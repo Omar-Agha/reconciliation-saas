@@ -333,6 +333,10 @@ The customer panel exposes Configurations, Reconciliation runs and Matches under
 
 Use translatable English labels, right-to-left-compatible layout, keyboard access and visual status text independent of color. Omit internal IDs, claim/token data and scheduling details from ordinary views.
 
+### Phase 4.6.2 presentation
+
+The customer run overview and historical report read sealed outcomes. Compare the source amounts in tables by currency and stored scale. Count a reciprocal discrepancy pair once, using its persisted signed right-minus-left difference. Show previously reconciled record counts independently of newly accepted matches. Findings retain their per-source accounting and show paired comparisons only where the stored proof establishes the relationship. Current evidence status reflects the bounded read of published participant evidence, alongside the permanent historical decision details. [Customer walkthrough](PHASE-4.6-CUSTOMER-WORKFLOW.md)
+
 ## 11. Worked financial scenarios
 
 All amounts below are exact integer minor units. Default fixture uses USD scale 2, compatible `credit → credit`, exact date 2026-10-10 and available trusted published IDs. Letters denote records on left (A) or right (B). Overrides are explicit.

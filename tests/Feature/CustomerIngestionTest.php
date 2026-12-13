@@ -621,3 +621,81 @@ it('guides mapping from the exact source identity while leaving ingestion and re
     expect($batch->status)->toBe(ImportBatchStatus::Ready)
         ->and($batch->validations()->findOrFail($batch->current_validation_id)->inline_mapping['bindings'])->toMatchArray(['reference' => 5]);
 });
+
+it('suggests formats from the bounded typed date sample and preserves explicit format choices', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $header = $records = '';
+    foreach (['A' => 'Native', 'B' => 'ISO', 'C' => 'Ambiguous', 'D' => 'Mixed', 'E' => 'Ordinary', 'F' => 'Time only'] as $column => $label) {
+        $header .= '<c r="'.$column.'1" t="inlineStr"><is><t>'.$label.'</t></is></c>';
+    }
+    foreach ([2, 3] as $position) {
+        $records .= '<row r="'.$position.'"><c r="A'.$position.'" s="1"><v>44000</v></c>'
+            .'<c r="B'.$position.'" t="inlineStr"><is><t>2026-12-01</t></is></c>'
+            .'<c r="C'.$position.'" t="inlineStr"><is><t>01/02/2026</t></is></c>'
+            .($position === 2 ? '<c r="D2" s="1"><v>44000</v></c>' : '<c r="D3" t="inlineStr"><is><t>2026-12-01</t></is></c>')
+            .'<c r="E'.$position.'"><v>44000</v></c><c r="F'.$position.'" s="2"><v>0</v></c></row>';
+    }
+    $styles = '<styleSheet xmlns="'.Workbook::NS.'"><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/>'
+        .'<xf numFmtId="20" applyNumberFormat="1"/></cellXfs></styleSheet>';
+    $stream = Workbook::create('<row r="1">'.$header.'</row>'.$records, overrides: ['xl/styles.xml' => $styles]);
+    $batch = PublishedImport::create($owner, $source, UploadedFile::fake()->createWithContent('dates.xlsx', stream_get_contents($stream)));
+    fclose($stream);
+
+    ingestionPanelActor($owner, $source);
+    $path = 'mountedActions.0.data.';
+    $mapping = Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('mapping');
+    $mapping->set($path.'bindings.transaction_date', '1')->assertSet($path.'settings.date_format', 'excel_serial')
+        ->assertMountedActionModalSee('sampled cells are native Excel dates');
+    $mapping->set($path.'bindings.transaction_date', '2')->assertSet($path.'settings.date_format', 'Y-m-d')
+        ->assertMountedActionModalSee('The sample suggests Y-m-d')->assertMountedActionModalSee('2026-12-01');
+    foreach ([3, 4, 5, 6] as $column) {
+        $mapping->set($path.'bindings.transaction_date', (string) $column)
+            ->assertSet($path.'settings.date_format', null)->assertMountedActionModalSee('The sample did not identify one supported format');
+    }
+    $mapping->set($path.'settings.date_format', 'm/d/Y')->set($path.'bindings.transaction_date', '1')
+        ->set($path.'settings.decimal_separator', ',')->assertSet($path.'settings.date_format', 'm/d/Y');
+
+    $analyst = User::factory()->create();
+    addTestMember($source->organization, $analyst, OrganizationRole::Analyst);
+    ingestionPanelActor($analyst, $source);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('mapping')
+        ->set($path.'bindings.transaction_date', '2')->assertSet($path.'settings.date_format', 'Y-m-d')
+        ->assertMountedActionModalSee('The sample suggests Y-m-d')->assertMountedActionModalDontSee('2026-12-01');
+});
+
+it('shares downstream readiness with preparation and permits a deliberate missing reference warning', function (): void {
+    [$owner, $source] = ingestionPanelSource();
+    $batch = PublishedImport::create($owner, $source, "date,amount,currency,id,reference\n2026-12-01,100.00,USD,ORD001,REF001\n");
+    ingestionPanelActor($owner, $source);
+    app(TenantContext::class)->runForMember($owner, $source->organization_id, fn () => app(RegisterTransactionSourceContract::class)
+        ->execute($owner, $source->id, TransactionIdentityMode::StableExternal, new SourceIdentityBasis('Orders', 'Order ID', 'Lifetime')));
+    $url = '/app/'.$batch->organization_id.'/imports/'.$batch->id;
+    $mapping = exampleMappingState();
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: $mapping)->assertHasNoActionErrors();
+    runCustomerStage($batch, 'validate');
+    $this->get($url)->assertOk()->assertSee('Financial validation')->assertSee('Passed')
+        ->assertSee('Transaction reference is unmapped')->assertSee(__('ingestion.normalization_external_id_needed'));
+    $mapping = exampleMappingState(['external_id' => 4]);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: $mapping)->assertHasNoActionErrors();
+    runCustomerStage($batch, 'validate');
+    $this->get($url)->assertOk()->assertSee(__('ingestion.normalization_assertion_needed'));
+    $mapping['settings']['stable_external_id'] = true;
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: $mapping)->assertHasNoActionErrors();
+    runCustomerStage($batch, 'validate');
+    $id = $batch->refresh()->current_validation_id;
+    $review = Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('confirmImport', ['validation' => $id]);
+    $review->assertMountedActionModalSee('Prepare anyway')->assertMountedActionModalSee('Transaction reference is unmapped')->assertMountedActionModalSee('ORD001');
+    $review->callMountedAction()->assertHasNoActionErrors();
+    expect($batch->refresh()->status)->toBe(ImportBatchStatus::Prepared);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->assertActionHidden('mapping');
+
+    $widthWarning = PublishedImport::create($owner, $source, "date,amount,currency,id,reference\n2026-12-01,200.00,USD,ORD002,REF002,extra\n");
+    $mapping['bindings']['reference'] = 5;
+    Livewire::test(ViewImport::class, ['record' => $widthWarning->id])->callAction('mapping', data: $mapping)->assertHasNoActionErrors();
+    runCustomerStage($widthWarning, 'validate');
+    $validation = $widthWarning->refresh()->currentValidation;
+    expect($validation->summary['warnings'])->toBe(1);
+    Livewire::test(ViewImport::class, ['record' => $widthWarning->id])->mountAction('confirmImport', ['validation' => $validation->id])
+        ->assertMountedActionModalSee('Transaction reference mapped')->assertMountedActionModalSee('Prepare anyway')
+        ->callMountedAction()->assertHasNoActionErrors();
+});

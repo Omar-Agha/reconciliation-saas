@@ -11,6 +11,7 @@ use App\Modules\Reconciliation\Policy\MatchingPolicy;
 use App\Modules\Reconciliation\Queries\ConfigurationDetails;
 use App\Modules\Reconciliation\Queries\ExecutionStatus;
 use BackedEnum;
+use Carbon\CarbonImmutable;
 
 final class Display
 {
@@ -27,15 +28,26 @@ final class Display
         return $options;
     }
 
-    public static function amount(string $minor, int $scale, string $code): string
+    public static function amount(string $minor, int $scale, string $code, bool $groupThousands = false): string
     {
-        return TransactionDisplay::exact($minor, $scale).' '.$code;
+        $decimal = TransactionDisplay::exact($minor, $scale);
+        if ($groupThousands) {
+            [$integer, $fraction] = array_pad(explode('.', $decimal, 2), 2, null);
+            $decimal = preg_replace('/(?<=\d)(?=(?:\d{3})+$)/', ',', $integer).($fraction === null ? '' : '.'.$fraction);
+        }
+
+        return $decimal.' '.$code;
     }
 
     public static function available(ConfigurationDetails $configuration): bool
     {
         return ! $configuration->left['archived'] && ! $configuration->right['archived']
             && $configuration->left['roleCompatible'] && $configuration->right['roleCompatible'];
+    }
+
+    public static function decisionTime(CarbonImmutable $time): string
+    {
+        return $time->setTimezone((string) config('app.timezone'))->translatedFormat('j M Y, H:i T');
     }
 
     public static function state(ExecutionStatus $status): string

@@ -32,10 +32,27 @@ final readonly class CustomerTransactionCatalog
                 ->on('s.organization_id', 'financial_transactions.organization_id')->on('s.id', 'financial_transactions.data_source_id'))
             ->select('financial_transactions.id', 'financial_transactions.id as transaction_key', 'financial_transactions.organization_id',
                 'financial_transactions.data_source_id', 'financial_transactions.transaction_date', 'financial_transactions.amount_minor',
-                'financial_transactions.currency_code', 'financial_transactions.currency_scale', 'financial_transactions.direction', 's.name as source_name')
+                'financial_transactions.currency_code', 'financial_transactions.currency_scale', 'financial_transactions.direction', 's.name as source_name',
+                ...(CustomerTransactionAccess::administersIdentity($member->role) ? ['financial_transactions.stable_external_id'] : []))
             ->selectRaw('to_json(ARRAY('.$reference->toSql().')) AS reference_values', $reference->getBindings())
             ->selectRaw('financial_transactions.stable_external_id IS NOT NULL AS uses_stable_identity')
             ->selectRaw('EXISTS('.$eligible->toSql().') AS automatically_eligible', $eligible->getBindings());
+    }
+
+    /** @param list<int> $ids @return array<int,string> */
+    public function externalIdentifiers(User $actor, array $ids): array
+    {
+        $member = $this->access->member($actor);
+        if (! CustomerTransactionAccess::administersIdentity($member->role) || $ids === []) {
+            return [];
+        }
+        if (count($ids) > 12) {
+            throw new \InvalidArgumentException('External identifiers are limited to a bounded evidence selection.');
+        }
+
+        return $this->published->transactionQuery($member->organization_id)
+            ->whereIntegerInRaw('financial_transactions.id', $ids)->whereNotNull('financial_transactions.stable_external_id')
+            ->pluck('financial_transactions.stable_external_id', 'financial_transactions.id')->all();
     }
 
     /** @param Builder<FinancialTransaction> $query */

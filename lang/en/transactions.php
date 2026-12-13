@@ -2,9 +2,10 @@
 
 return [
     'navigation' => 'Transactions',
-    'transactions' => 'Transactions',
-    'transaction' => 'Transaction',
-    'numbered_transaction' => 'Transaction #:id',
+    'transactions' => 'Source Transactions',
+    'source_transactions_help' => 'Each record belongs to its originating source. Related records remain independent, and reconciliation links them for a financial purpose. Read amounts within each source to understand what that source reported.',
+    'transaction' => 'Source transaction',
+    'numbered_transaction' => 'Source transaction #:id',
     'transaction_id' => 'Transaction ID',
     'run' => 'Normalization run',
     'runs' => 'Normalization Runs',

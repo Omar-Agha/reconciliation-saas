@@ -53,6 +53,15 @@
             @endif
         </x-filament::section>
 
+        @if ($readiness)
+            <x-filament::section :heading="__('ingestion.readiness_title')">
+                @include('filament.customer.ingestion.readiness', ['validation' => $batch->currentBlockingValidation() ?? $batch->currentValidation])
+                @if (ImportBatchResource::can('validateImport', $batch))
+                    <div style="margin-top:0.75rem"><x-filament::button color="gray" wire:click="mountAction('mapping')">{{ __('Revise mapping') }}</x-filament::button></div>
+                @endif
+            </x-filament::section>
+        @endif
+
         @if ($admission)
             @include('filament.customer.transactions.normalization-status', ['fromImport' => true])
         @endif

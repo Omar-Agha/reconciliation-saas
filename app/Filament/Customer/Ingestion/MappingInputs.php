@@ -9,12 +9,14 @@ use App\Filament\Customer\Resources\DataSourceResource;
 use App\Filament\Customer\Resources\ImportBatchResource;
 use App\Models\User;
 use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Queries\DateColumnSuggestion;
 use App\Modules\Ingestion\Validation\FinancialDates;
 use App\Modules\Transactions\Enums\TransactionIdentityMode;
 use App\Modules\Transactions\Queries\CustomerSourceIdentity;
 use App\Modules\Transactions\Queries\SourceIdentityDetails;
 use DateTimeImmutable;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -82,7 +84,19 @@ final class MappingInputs
                             $set($path, null);
                         }
                     }),
-                $field('transaction_date')->required(),
+                $field('transaction_date')->required()->live()
+                    ->afterStateUpdated(static function (Get $get, Set $set, int|string|null $state, int|string|null $old) use ($batch): void {
+                        if ((string) $state === (string) $old) {
+                            return;
+                        }
+                        $suggestion = filled($state) ? app(CustomerAccess::class)->run(
+                            fn (User $actor): ?array => app(DateColumnSuggestion::class)->find($actor, $batch->id, (int) $state),
+                        ) : null;
+                        $set('date_suggestion', $suggestion);
+                        if (! $get('date_format_explicit')) {
+                            $set('settings.date_format', $suggestion['format'] ?? null);
+                        }
+                    }),
                 $field('amount')->required()->hidden($paired),
                 $field('debit')->required()->visible($paired),
                 $field('credit')->required()->visible($paired),
@@ -119,7 +133,10 @@ final class MappingInputs
             ]),
             Section::make(__('Date and number formats'))->columns(2)->schema([
                 Select::make('settings.date_format')->label(__('Date format'))->options(self::dateOptions($batch))
-                    ->default('Y-m-d')->required()->live()->native(false),
+                    ->default('Y-m-d')->required()->live()->native(false)->helperText(self::dateHelp(...))
+                    ->afterStateUpdated(static fn (Set $set) => $set('date_format_explicit', true)),
+                Hidden::make('date_suggestion')->dehydrated(false),
+                Hidden::make('date_format_explicit')->default(false)->dehydrated(false),
                 Select::make('settings.timezone')->label(__('Local timestamp timezone'))->options(['source' => __('Use the source timezone')]
                     + array_combine(timezone_identifiers_list(), timezone_identifiers_list()))->native(false)->searchable()->visible($local)->required(),
                 Select::make('settings.decimal_separator')->label(__('Decimal separator'))->options(['.' => __('Period (.)'), ',' => __('Comma (,)')])->default('.')->required()->live()
@@ -138,14 +155,15 @@ final class MappingInputs
                             ->url(DataSourceResource::getUrl('view', ['record' => $identity->sourceId])),
                     ])->columnSpanFull(),
                 ] : []),
-                $field('external_id')->helperText($identity->mode === TransactionIdentityMode::StableExternal
+                $field('external_id')->label($identity->mode === TransactionIdentityMode::StableExternal
+                    ? __('ingestion.external_id_normalization_label') : self::fields()['external_id'])->helperText($identity->mode === TransactionIdentityMode::StableExternal
                     ? __('ingestion.external_id_format_help') : $optionalHelp['external_id'])->live()
                     ->afterStateUpdated(static function (Set $set, int|string|null $state, int|string|null $old): void {
                         if ((string) $state !== (string) $old) {
                             $set('settings.stable_external_id', false);
                         }
                     }),
-                $field('reference')->helperText(__('ingestion.shared_reference_help')),
+                $field('reference')->helperText(__('ingestion.reference_automatic_help')),
                 Toggle::make('settings.stable_external_id')->label(__('External IDs must be unique within the file'))
                     ->helperText(__('Enable only if the source assigns each transaction its own persistent ID. Repeated nonempty IDs in this file will block validation.'))
                     ->visible(fn (Get $get): bool => filled($get('bindings.external_id')))->live(),
@@ -192,6 +210,20 @@ final class MappingInputs
         };
     }
 
+    private static function dateHelp(Get $get): string
+    {
+        $suggestion = $get('date_suggestion');
+        if (! is_array($suggestion) || ! is_string($suggestion['format'] ?? null)) {
+            return filled($get('bindings.transaction_date')) ? __('ingestion.date_sample_inconclusive') : __('ingestion.date_select_column');
+        }
+
+        $format = $suggestion['native'] ? __('Excel date serial (whole days)') : $suggestion['format'];
+        $key = $suggestion['native'] && ! $get('date_format_explicit') ? 'date_native_selected' : 'date_sample_suggestion';
+        $example = is_string($suggestion['example'] ?? null) ? __('ingestion.date_sample_example', ['date' => $suggestion['example']]) : '';
+
+        return trim(__('ingestion.'.$key, ['format' => $format]).' '.$example);
+    }
+
     /** @return array<string,string> */
     private static function dateOptions(ImportBatch $batch): array
     {
@@ -221,6 +253,7 @@ final class MappingInputs
         };
 
         return ['bindings' => $state['bindings'], 'settings' => $settings,
+            'date_format_explicit' => $configuration !== null && isset($settings['date_format']),
             'currency_mode' => $currency === 'source' ? 'source' : ($currency === null ? 'mapped' : 'fixed'),
             'verify_direction' => ($settings['amount_mode'] ?? 'signed') === 'signed' && isset($state['bindings']['direction'])];
     }

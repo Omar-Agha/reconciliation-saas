@@ -29,7 +29,9 @@ final class ViewReconciliationReport extends ViewRecord
         $report = app(CustomerAccess::class)->run(fn (User $actor) => app(FinancialResults::class)->report($actor, $id));
         abort_if($report === null, 404);
 
-        return ['report' => $report, 'runId' => $id,
+        return ['report' => $report, 'runId' => $id, 'run' => $report->run,
+            'configurationName' => $this->getRecord()->getAttribute('configuration_name'),
+            'policyNumber' => $this->getRecord()->getAttribute('policy_number'),
             'leftName' => $this->getRecord()->getAttribute('left_name'), 'rightName' => $this->getRecord()->getAttribute('right_name')];
     }
 }

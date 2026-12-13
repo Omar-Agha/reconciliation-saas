@@ -65,18 +65,22 @@ final readonly class RunRequest
 
     private function validateRange(string $field, string $from, string $through): void
     {
+        if (! self::validRange($from, $through)) {
+            throw ValidationException::withMessages([$field => __('Choose a valid inclusive date range of up to 366 calendar days.')]);
+        }
+    }
+
+    public static function validRange(string $from, string $through): bool
+    {
         try {
             PreparedCivilDate::validate($from);
             PreparedCivilDate::validate($through);
             $calendar = new DateTimeZone('UTC');
             $distance = new DateTimeImmutable($from, $calendar)->diff(new DateTimeImmutable($through, $calendar));
-            if ($distance->invert === 0 && $distance->days <= 365) {
-                return;
-            }
-        } catch (MoneyException) {
-            // Present the same safe error for invalid dates and impossible civil ranges.
-        }
 
-        throw ValidationException::withMessages([$field => __('Choose a valid inclusive date range of up to 366 calendar days.')]);
+            return $distance->invert === 0 && $distance->days <= 365;
+        } catch (MoneyException) {
+            return false;
+        }
     }
 }

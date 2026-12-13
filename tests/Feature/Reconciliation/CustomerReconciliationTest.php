@@ -12,7 +12,11 @@ use App\Modules\Reconciliation\Actions\ApplyReconciliation;
 use App\Modules\Reconciliation\Execution\ExecutionFailure;
 use App\Modules\Reconciliation\Execution\ExecutionLifecycle;
 use App\Modules\Reconciliation\Execution\ExecutionState;
+use App\Modules\Reconciliation\Queries\FinancialResults;
+use App\Modules\Reconciliation\Queries\ReconciliationDecision;
+use App\Modules\Reconciliation\Queries\ReconciliationReport;
 use App\Modules\Reconciliation\Queries\Runs;
+use App\Modules\Reconciliation\Runs\RunRequest;
 use App\Modules\Tenancy\Enums\OrganizationRole;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -202,4 +206,95 @@ it('keyset pages and filters sealed findings without exposing foreign finding id
     $finding = DB::table('reconciliation_run_findings')->where('run_id', $run->id)->where('side', 'left')->orderBy('position')->first();
     $this->get($url.'&finding='.$finding->transaction_id)->assertOk()->assertSee('Candidate samples')->assertSee('View counterpart transaction');
     $this->get(str_replace('side=left', 'side=right', $url).'&finding='.$finding->transaction_id)->assertNotFound();
+});
+
+it('presents the immutable Orders and Stripe accounting and links repeat findings to earlier decisions', function (): void {
+    $fixture = RunFixture::create(stableRight: true);
+    $fixture->left->fixture->source->update(['name' => 'Orders']);
+    $fixture->right->fixture->source->update(['name' => 'Stripe']);
+    $fixture->publish($fixture->left->prepare(<<<'CSV'
+        2026-12-01,100.00,USD,ORD001,REF001,,,,,,C
+        2026-12-01,200.00,USD,ORD002,REF002,,,,,,C
+        2026-12-02,300.00,USD,ORD003,REF003,,,,,,C
+        2026-12-02,400.00,USD,ORD004,REF004,,,,,,C
+        2026-12-03,500.00,USD,ORD005,REF005,,,,,,C
+
+        CSV));
+    $fixture->publish($fixture->right->prepare(<<<'CSV'
+        2026-12-01,100.00,USD,PAY001,REF001,,,,,,C
+        2026-12-01,195.00,USD,PAY002,REF002,,,,,,C
+        2026-12-02,300.00,USD,PAY003,REF003,,,,,,C
+        2026-12-02,300.00,USD,PAY004,REF003,,,,,,C
+        2026-12-03,600.00,USD,PAY005,REF006,,,,,,C
+        2026-12-03,500.00,USD,PAY006,REF005,,,,,,C
+
+        CSV));
+    $base = reconciliationPanel($fixture);
+    $result = app(FinancialResults::class);
+    $getReport = function () use ($fixture, $result): ReconciliationReport {
+        $request = new RunRequest($fixture->configurationId, '2026-12-01', '2026-12-03', '2026-12-01', '2026-12-03', null, (string) Str::uuid());
+        $run = $fixture->admit($request);
+        Execution::deliver(Execution::reserve($run));
+
+        return $fixture->asMember(fn () => $result->report($fixture->actor, $run->id));
+    };
+    $first = $getReport();
+    $repeat = $getReport();
+    expect($first->run->acceptedCount)->toBe(2)->and($first->run->withheldCount)->toBe(0)
+        ->and($repeat->run->acceptedCount)->toBe(0)->and($repeat->run->withheldCount)->toBe(0)
+        ->and(DB::table('reconciliation_matches')->count())->toBe(2)
+        ->and(DB::table('reconciliation_match_participants')->count())->toBe(4);
+
+    foreach ([$first, $repeat] as $report) {
+        $unit = $report->comparison()['USD:2'];
+        expect($unit['sides']['left'])->toMatchArray(['admitted' => 5, 'unresolved' => 3, 'unresolved_minor' => '90000', 'primary_minor' => '150000', 'discrepancies' => 1, 'signed_delta_minor' => '-500'])
+            ->and($unit['sides']['right'])->toMatchArray(['admitted' => 6, 'unresolved' => 4, 'unresolved_minor' => '139500', 'primary_minor' => '199500', 'discrepancies' => 0])
+            ->and($unit['outcomes']['ambiguous']['left']['records'])->toBe(1)
+            ->and($unit['outcomes']['ambiguous']['right']['records'])->toBe(2)
+            ->and($unit['outcomes']['unmatched']['left']['records'])->toBe(1)
+            ->and($unit['outcomes']['unmatched']['right']['records'])->toBe(1)
+            ->and($unit['outcomes'][$report === $first ? 'accepted' : 'already_reconciled']['left']['primary_minor'])->toBe('60000')
+            ->and($unit['outcomes'][$report === $first ? 'accepted' : 'already_reconciled']['right']['primary_minor'])->toBe('60000');
+        $this->get($base.'/reconciliation-runs/'.$report->run->id.'/summary')->assertOk()
+            ->assertSee('2 of 5 records reconciled')->assertSee('2 of 6 records reconciled')->assertSee('-5.00 USD')
+            ->assertSee('900.00 USD')->assertSee('1,395.00 USD')->assertDontSee('495.00 USD');
+    }
+    $run = $base.'/reconciliation-runs/'.$repeat->run->id;
+    $this->get($run)->assertOk()->assertSee('This run found records reconciled by earlier decisions');
+    $this->get($run.'/findings?outcome=already_reconciled')->assertOk()->assertSee('Earlier accepted match');
+    $this->get($base.'/reconciliation-matches')->assertOk()->assertSee('REF001')->assertSee('REF005')->assertDontSee('REF002');
+
+    $firstDecision = $fixture->asMember(fn () => $result->decisions($fixture->actor, $first->run->id)[0]);
+    expect(ReconciliationDecision::evidenceStatus($firstDecision->leftCurrent, $firstDecision->rightCurrent))
+        ->toBe('unavailable');
+    $firstMatch = $base.'/reconciliation-matches/'.$firstDecision->id;
+    $this->get($firstMatch)->assertOk()->assertSee('ORD001')->assertSee('PAY001');
+    foreach ([OrganizationRole::Admin, OrganizationRole::Analyst, OrganizationRole::Viewer] as $role) {
+        $reader = User::factory()->create();
+        addTestMember($fixture->left->fixture->source->organization, $reader, $role);
+        reconciliationPanel($fixture, $reader);
+        $matchResponse = $this->get($firstMatch)->assertOk()->assertSee('REF001')->assertSee('No current dispute detected');
+        $sourceResponse = $this->get($base.'/transactions')->assertOk()->assertSee('Source Transactions');
+        if ($role === OrganizationRole::Admin) {
+            $matchResponse->assertSee('ORD001')->assertSee('PAY001');
+            $sourceResponse->assertSee('ORD001')->assertSee('PAY001');
+        } else {
+            $matchResponse->assertDontSee('ORD001')->assertDontSee('PAY001');
+            $sourceResponse->assertDontSee('ORD001')->assertDontSee('PAY001');
+        }
+    }
+});
+
+it('keeps reporting presets valid and preserves deliberate independent reporting dates', function (): void {
+    $fixture = RunFixture::create();
+    reconciliationPanel($fixture);
+    $path = 'mountedActions.0.data.';
+    $form = Livewire::test(ViewReconciliationConfiguration::class, ['record' => $fixture->configurationId])->mountAction('start');
+    $form->assertMountedActionModalSee($fixture->left->fixture->source->name.' start date')
+        ->set($path.'period_preset', 'last_week')->assertSet($path.'left_from', now()->subDays(6)->toDateString())
+        ->set($path.'period_preset', 'previous_month')->assertSet($path.'left_through', now()->startOfMonth()->subDay()->toDateString())
+        ->set($path.'independent', true)->set($path.'right_from', '2026-12-02')->set($path.'right_through', '2026-12-01')
+        ->assertMountedActionModalSee('Choose a valid inclusive date range of up to 366 calendar days.')
+        ->set($path.'right_through', '2026-12-03')->callMountedAction()->assertHasNoActionErrors();
+    expect(DB::table('reconciliation_runs')->sole()->right_from)->toBe('2026-12-02');
 });

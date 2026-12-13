@@ -62,8 +62,11 @@ final readonly class CustomerReconciliation
                 ->on('ls.organization_id', 'r.organization_id')->on('ls.id', 'r.left_source_id'))
             ->join('data_sources as rs', fn (JoinClause $join) => $join
                 ->on('rs.organization_id', 'r.organization_id')->on('rs.id', 'r.right_source_id'))
+            ->join('reconciliation_run_records as input', fn (JoinClause $join) => $join
+                ->on('input.organization_id', 'reconciliation_matches.organization_id')->on('input.run_id', 'reconciliation_matches.run_id')
+                ->on('input.transaction_id', 'reconciliation_matches.left_transaction_id'))
             ->select('reconciliation_matches.*', 'c.name as configuration_name', 'c.id as configuration_id',
-                'ls.name as left_name', 'rs.name as right_name');
+                'ls.name as left_name', 'rs.name as right_name', 'r.left_source_id', 'r.right_source_id', 'input.reference_value');
     }
 
     /** @return Builder<DataSource> */

@@ -21,6 +21,8 @@ use App\Modules\Ingestion\Enums\ImportBatchStatus;
 use App\Modules\Ingestion\Enums\ImportFileFormat;
 use App\Modules\Ingestion\Mapping\ColumnMapping;
 use App\Modules\Ingestion\Models\ImportBatch;
+use App\Modules\Ingestion\Models\ImportParsePublication;
+use App\Modules\Ingestion\Models\ImportValidation;
 use App\Modules\Ingestion\Models\MappingVersion;
 use App\Modules\Ingestion\Parsing\ParseException;
 use App\Modules\Ingestion\Parsing\ParserProfile;
@@ -31,7 +33,9 @@ use App\Modules\Ingestion\Queries\ImportValidationQuery;
 use App\Modules\Ingestion\Queries\MappingTemplateQuery;
 use App\Modules\Ingestion\Storage\EvidenceException;
 use App\Modules\Tenancy\Enums\OrganizationPermission;
+use App\Modules\Transactions\Queries\ImportReadiness;
 use App\Modules\Transactions\Queries\NormalizationStatusQuery;
+use App\Modules\Transactions\Queries\SourceIdentityDetails;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -69,6 +73,9 @@ final class ViewImport extends ViewRecord
 
     /** @var MappedSample|array{} */
     protected array $mappedPreview = [];
+
+    /** @var array<int, array{source:SourceIdentityDetails, bindings:array<string,int>, normalization:list<string>, automatic:list<string>, limitations:bool}> */
+    private array $readinessByRevision = [];
 
     #[Url(as: 'source')]
     public bool $showSource = false;
@@ -143,6 +150,12 @@ final class ViewImport extends ViewRecord
             fn (User $actor): ?array => app(ImportValidationQuery::class)->blocking($actor, $batch->id, $this->previewPublication === null ? ($rows?->getCollection()->pluck('id')->all() ?? []) : []),
         );
 
+        $readiness = match ($batch->status) {
+            ImportBatchStatus::Ready => $batch->currentValidation === null ? null : $this->readiness($batch, $batch->currentValidation, $publication),
+            ImportBatchStatus::AwaitingMapping => $batch->currentBlockingValidation() === null ? null : $this->readiness($batch, $batch->currentBlockingValidation(), $publication),
+            default => null,
+        };
+
         $path = ImportBatchResource::getUrl('view', ['record' => $batch]);
         $rows?->withPath($path)->appends($this->previewPublication === null ? ['source' => 1] : ['publication' => $this->previewPublication])
             ->fragment('source-preview');
@@ -168,7 +181,8 @@ final class ViewImport extends ViewRecord
             'preview',
             'previewMetadata',
             'layoutChanged',
-            'reprocessing'
+            'reprocessing',
+            'readiness'
         );
     }
 
@@ -353,11 +367,24 @@ final class ViewImport extends ViewRecord
             ->arguments(['validation' => $batch->current_validation_id])
             ->authorize(fn (): bool => ImportBatchResource::can('confirmImport', $batch))
             ->visible(fn (): bool => $batch->status === ImportBatchStatus::Ready && $batch->dataSource?->isActive() === true)
-            ->requiresConfirmation()->modalSubmitActionLabel(__('Confirm preparation'))
-            ->modalContent(function (array $arguments) use ($batch): View {
-                $validation = $batch->validations()->with('mappingVersion.template')->findOrFail((int) ($arguments['validation'] ?? 0));
+            ->requiresConfirmation()->modalWidth('6xl')->stickyModalFooter()
+            ->modalHeading(__('ingestion.preparation_title'))->modalDescription(__('ingestion.preparation_description'))
+            ->modalCancelActionLabel(__('Return to import'))
+            ->modalSubmitActionLabel(function (array $arguments) use ($batch): string {
+                $validation = $this->reviewValidation($batch, $arguments);
 
-                return view('filament.customer.ingestion.confirm', compact('batch', 'validation'));
+                return $this->readiness($batch, $validation, $batch->currentPublication())['limitations']
+                    ? __('ingestion.prepare_anyway') : __('Confirm preparation');
+            })
+            ->modalContent(function (array $arguments) use ($batch): View {
+                $validation = $this->reviewValidation($batch, $arguments);
+                $readiness = $this->readiness($batch, $validation, $batch->currentPublication());
+                $preview = ImportBatchResource::can('download', $batch) && $validation->id === $batch->current_validation_id
+                    ? app(CustomerAccess::class)->run(fn (User $actor): array => app(ImportPreviewQuery::class)->validated($actor, $batch->id, $validation->id))
+                    : [];
+                $revise = $this->canMap() && ImportBatchResource::can('validateImport', $batch);
+
+                return view('filament.customer.ingestion.confirm', compact('batch', 'validation', 'readiness', 'preview', 'revise'));
             })
             ->action(function (array $arguments, Action $action) use ($batch): void {
                 try {
@@ -370,6 +397,26 @@ final class ViewImport extends ViewRecord
                 Notification::make()->success()->title(__('Import prepared'))->send();
                 $this->redirectToBatch();
             });
+    }
+
+    /** @param array<string,mixed> $arguments */
+    private function reviewValidation(ImportBatch $batch, array $arguments): ImportValidation
+    {
+        $id = (int) ($arguments['validation'] ?? 0);
+        $batch->loadMissing('currentValidation.mappingVersion.template');
+        if ($batch->currentValidation?->id === $id) {
+            return $batch->currentValidation;
+        }
+
+        return $batch->validations()->with('mappingVersion.template')->findOrFail($id);
+    }
+
+    /** @return array{source:SourceIdentityDetails, bindings:array<string,int>, normalization:list<string>, automatic:list<string>, limitations:bool} */
+    private function readiness(ImportBatch $batch, ImportValidation $validation, ?ImportParsePublication $publication): array
+    {
+        return $this->readinessByRevision[$validation->id] ??= app(CustomerAccess::class)->run(
+            fn (User $actor): array => app(ImportReadiness::class)->assess($actor, $batch, $validation, $publication),
+        );
     }
 
     private function lifecycle(Action $action, bool $retry, bool $reset = false): void

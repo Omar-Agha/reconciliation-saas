@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Filament\Customer\Reconciliation\Pages;
 
 use App\Filament\Customer\CustomerAccess;
+use App\Filament\Customer\Reconciliation\Display;
 use App\Filament\Customer\Resources\ReconciliationMatchResource;
 use App\Models\User;
+use App\Modules\Reconciliation\Models\ReconciliationMatch;
 use App\Modules\Reconciliation\Queries\CustomerFindings;
-use App\Modules\Reconciliation\Queries\CustomerReconciliation;
 use App\Modules\Reconciliation\Queries\FinancialResults;
+use App\Modules\Reconciliation\Queries\ReconciliationDecision;
 use App\Modules\Reconciliation\Queries\Runs;
+use App\Modules\Transactions\Queries\CustomerTransactionCatalog;
+use Carbon\CarbonImmutable;
 use Filament\Resources\Pages\ViewRecord;
 
 final class ViewReconciliationMatch extends ViewRecord
@@ -21,15 +25,18 @@ final class ViewReconciliationMatch extends ViewRecord
 
     public function getTitle(): string
     {
-        return __('reconciliation.match_number', ['id' => $this->getRecord()->getKey()]);
+        $reference = $this->getRecord()->getAttribute('reference_value');
+
+        return $reference === null ? __('reconciliation.match_number', ['id' => $this->getRecord()->getKey()]) : (string) $reference;
     }
 
     protected function getViewData(): array
     {
-        $id = (int) $this->getRecord()->getKey();
+        $record = $this->getRecord();
+        abort_unless($record instanceof ReconciliationMatch, 404);
+        $id = (int) $record->getKey();
 
-        return app(CustomerAccess::class)->run(function (User $actor) use ($id): array {
-            $record = app(CustomerReconciliation::class)->matches($actor)->findOrFail($id);
+        return app(CustomerAccess::class)->run(function (User $actor) use ($record, $id): array {
             $decision = app(FinancialResults::class)->decisions($actor, $record->run_id, $id - 1, 1, current: true)[0] ?? null;
             abort_unless($decision !== null && $decision->id === $id, 404);
             $inputs = app(CustomerFindings::class)->participants($actor, $record->run_id, $decision->left, $decision->right);
@@ -37,6 +44,10 @@ final class ViewReconciliationMatch extends ViewRecord
             return ['decision' => $decision, 'left' => $inputs[$decision->left], 'right' => $inputs[$decision->right],
                 'leftName' => $record->getAttribute('left_name'), 'rightName' => $record->getAttribute('right_name'),
                 'configurationName' => $record->getAttribute('configuration_name'),
+                'purpose' => $record->getAttribute('purpose_code'),
+                'currentStatus' => ReconciliationDecision::evidenceStatus($decision->leftCurrent, $decision->rightCurrent),
+                'externalIds' => app(CustomerTransactionCatalog::class)->externalIdentifiers($actor, [$decision->left, $decision->right]),
+                'decisionTime' => Display::decisionTime(CarbonImmutable::parse($decision->decidedAt)),
                 'actorName' => User::query()->whereKey($decision->actorId)->value('name'),
                 'policy' => app(Runs::class)->policyVersion($actor, $record->run_id)];
         });

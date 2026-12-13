@@ -7,8 +7,26 @@
     use App\Modules\Reconciliation\Runs\MatchingStage;
 @endphp
 <x-filament-panels::page>
+    @if ($report)
+        <x-filament::section :heading="__('reconciliation.completed_results')">
+            <div style="display:grid;gap:1rem">
+                @include('filament.customer.reconciliation.run-context')
+                <nav aria-label="{{ __('reconciliation.run_navigation') }}" style="display:flex;gap:0.75rem;flex-wrap:wrap">
+                    <x-filament::button tag="a" :href="ReconciliationRunResource::getUrl('findings', ['record' => $run->id])">{{ __('reconciliation.review_findings') }}</x-filament::button>
+                    <x-filament::button tag="a" color="gray" :href="ReconciliationMatchResource::getUrl('index', $run->acceptedCount > 0 ? ['run' => $run->id] : [])">{{ __($run->acceptedCount > 0 ? 'reconciliation.matches' : 'reconciliation.all_matches') }}</x-filament::button>
+                    <x-filament::button tag="a" color="gray" :href="ReconciliationRunResource::getUrl('summary', ['record' => $run->id])">{{ __('reconciliation.report') }}</x-filament::button>
+                </nav>
+                @include('filament.customer.reconciliation.financial-summary')
+            </div>
+        </x-filament::section>
+        @include('filament.customer.reconciliation.financial-comparison')
+    @else
+        <x-filament::section compact>
+            @include('filament.customer.reconciliation.run-context')
+        </x-filament::section>
+    @endif
     <div @if (in_array($status->state, [ExecutionState::Pending, ExecutionState::Processing], true)) wire:poll.5s @endif>
-        <x-filament::section :heading="__('reconciliation.progress')">
+        <x-filament::section :heading="__('reconciliation.progress')" :collapsible="$report !== null" :collapsed="$report !== null">
             <div aria-live="polite" class="space-y-2">
                 <x-filament::badge>{{ __('reconciliation.state.' . Display::state($status)) }}</x-filament::badge>
                 @if ($status->state === ExecutionState::Processing && $status->processingStage !== null)
@@ -38,7 +56,10 @@
                     </div>
                 @endforeach
             </div>
-            <p style="margin-block-start:1rem">{{ __('reconciliation.applied_summary', ['proposals' => $run->acceptedCount + $run->withheldCount, 'matched' => $run->acceptedCount, 'withheld' => $run->withheldCount]) }}</p>
+            @if ($run->financialStage !== \App\Modules\Reconciliation\Financial\FinancialStage::AwaitingApply)
+                <p style="margin-block-start:1rem">{{ __('reconciliation.applied_summary', ['proposals' => $run->acceptedCount + $run->withheldCount, 'matched' => $run->acceptedCount, 'withheld' => $run->withheldCount]) }}</p>
+            @endif
+            @if (! $report)
             <p>{{ $status->reportAvailable ? __('reconciliation.report_ready') : __('reconciliation.report_pending') }}</p>
             <div style="margin-block-start:1rem;display:flex;flex-wrap:wrap;gap:1rem">
                 @if ($status->reportAvailable)
@@ -51,13 +72,16 @@
                     <x-filament::link :href="ReconciliationMatchResource::getUrl('index', ['run' => $run->id])">{{ __('reconciliation.matches') }}</x-filament::link>
                 @endif
             </div>
+            @endif
         </x-filament::section>
     </div>
-    <x-filament::section :heading="__('reconciliation.policy_version')">
+    <x-filament::section :heading="__('reconciliation.policy_version')" collapsible collapsed>
         <x-filament::link :href="ReconciliationConfigurationResource::getUrl('view', ['record' => $run->configurationId])">{{ $configurationName }}</x-filament::link>
         <details style="margin-block-start:0.5rem">
-            <summary class="cursor-pointer">{{ __('reconciliation.version_number', ['version' => $policy->number]) }}</summary>
-            @include('filament.customer.reconciliation.policy')
+            <summary class="cursor-pointer">{{ __('reconciliation.version_number', ['version' => $policyNumber]) }}</summary>
+            @if ($policy)
+                @include('filament.customer.reconciliation.policy')
+            @endif
             <p class="mt-2 text-sm">{{ __('reconciliation.run_provenance', ['left' => $run->left['cutoff'], 'right' => $run->right['cutoff'], 'revision' => $run->allocationRevision, 'engine' => $run->engineVersion, 'projection' => $run->projectionEdition, 'limits' => $run->limitVersion]) }}</p>
         </details>
     </x-filament::section>

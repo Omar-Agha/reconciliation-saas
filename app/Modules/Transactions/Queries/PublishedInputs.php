@@ -31,16 +31,27 @@ final readonly class PublishedInputs
 
     public function capture(User $actor, int $firstSource, int $secondSource): PublishedInputBoundary
     {
-        $organizationId = $this->access->member($actor)->organization_id;
         if ($firstSource === $secondSource) {
             throw new InvalidArgumentException('Choose two distinct financial sources.');
         }
 
+        return $this->captureSources($actor, [$firstSource, $secondSource]);
+    }
+
+    /** @param list<int> $sourceIds */
+    public function captureSources(User $actor, array $sourceIds): PublishedInputBoundary
+    {
+        $organizationId = $this->access->member($actor)->organization_id;
+        $sources = array_values(array_unique($sourceIds));
+        if ($sources === [] || count($sources) > 64) {
+            throw new InvalidArgumentException('Invalid current evidence source page.');
+        }
+
         $sequences = DB::table('data_sources as s')->leftJoin('normalization_executions as e', fn (JoinClause $join) => $join
             ->on('e.organization_id', 's.organization_id')->on('e.data_source_id', 's.id')->whereIn('e.status', NormalizationStatus::PUBLISHED))
-            ->where('s.organization_id', $organizationId)->whereIn('s.id', [$firstSource, $secondSource])
+            ->where('s.organization_id', $organizationId)->whereIntegerInRaw('s.id', $sources)
             ->groupBy('s.id')->selectRaw('s.id, coalesce(max(e.source_sequence), 0) as sequence')->pluck('sequence', 'id');
-        if ($sequences->count() !== 2) {
+        if ($sequences->count() !== count($sources)) {
             throw new AuthorizationException;
         }
 

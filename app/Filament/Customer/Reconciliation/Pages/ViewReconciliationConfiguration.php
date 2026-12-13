@@ -37,7 +37,7 @@ final class ViewReconciliationConfiguration extends ViewRecord
     {
         $configuration = $this->configuration();
 
-        return [RunActions::start($configuration->id, $configuration->status === ConfigurationStatus::Active && Display::available($configuration)),
+        return [RunActions::start($configuration, $configuration->status === ConfigurationStatus::Active && Display::available($configuration)),
             ...ConfigurationActions::manage($configuration)];
     }
 

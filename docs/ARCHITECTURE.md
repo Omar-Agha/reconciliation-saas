@@ -105,6 +105,8 @@ Phase 3.0 proposes a Transactions module inside the monolith. Ingestion retains 
 
 Transactions supplies the source-publication guard and bounded current eligibility and reference checks. Reconciliation owns the run, purpose revision, full claims and audit transaction. Apply locks the source pair in ascending order before checking current eligibility, reference and active claims. Transactions stays independent of Reconciliation persistence. Phase 4.5 covers background execution and recovery under the admitted authority. See the [concurrency protocol](RECONCILIATION.md#9-commit-time-concurrency-protocol) and [approval decisions](RECONCILIATION-DESIGN-DECISIONS.md).
 
+The customer preparation review and import page read the same scoped assessment of financial validation, normalization prerequisites and automatic reconciliation limitations. Prepared imports remain immutable. The customer results pages read sealed per-unit report buckets, persisted findings and authoritative matches. Current participant evidence is a bounded Transactions read and appears alongside historical acceptance. [Phase 4.6.2 decisions](DECISIONS.md#d045--assess-downstream-readiness-before-freezing-an-import)
+
 ## Tenancy and access
 
 - Use a shared PostgreSQL database with a required `organization_id` on tenant-owned records. Accounts may belong to multiple organizations. Membership is unique within each user and organization pair, and tenant roles are attached to the membership.

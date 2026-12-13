@@ -31,7 +31,24 @@ final readonly class ReconciliationDecision
         public ?CurrentParticipantEvidence $rightCurrent,
         public ?int $leftCurrentCutoff,
         public ?int $rightCurrentCutoff,
+        public string $deltaMinor,
     ) {}
+
+    public static function evidenceStatus(?CurrentParticipantEvidence $left, ?CurrentParticipantEvidence $right): string
+    {
+        foreach ([$left, $right] as $evidence) {
+            if ($evidence !== null && ($evidence->holds !== [] || $evidence->referenceState === RequiredReferenceState::Ambiguous)) {
+                return 'disputed';
+            }
+        }
+        foreach ([$left, $right] as $evidence) {
+            if ($evidence?->referenceState !== RequiredReferenceState::Valid) {
+                return 'unavailable';
+            }
+        }
+
+        return 'clear';
+    }
 
     public function disputed(): bool
     {
