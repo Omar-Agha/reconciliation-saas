@@ -367,6 +367,10 @@ Use the approved organization, actor, ascending-source, purpose and run lock ord
 
 Keep one operational execution row per admitted run. Dispatch uses a scoped reservation and a worker exchanges it for an exact revision and claim token. Each bounded page reauthorizes the persisted executor and commits its checkpoint and financial writes together. A deferred PostgreSQL guard rejects an expired claim even when the holder still has the locks. A retry or Owner/Admin adoption requires an audit and increments the execution revision. Keep admitted pins, prior actors and committed decisions immutable. Use the existing shared Horizon queue and a ten-second bounded sweep. Recovery measurements retain the missed 180-second stress target during simultaneous worker loss. [Phase 4.5 recovery](PHASE-4.5-RECOVERY.md)
 
+## D043 · Present committed reconciliation through the customer panel
+
+Use the customer panel's verified member context for every action and direct record read. Keep admission and financial mutations behind their existing application actions. Read progress from a narrow committed status projection and open the sealed report, findings and matches on separately scoped routes. Link participants to existing Transactions lineage and import evidence access. Cursor pagination bounds history and findings. The match detail reads current evidence for the two exact participants and preserves the historical decision. [Customer workflow](PHASE-4.6-CUSTOMER-WORKFLOW.md)
+
 ## Open questions by phase
 
 | Resolve by                          | Question                                                                                                                                     | Why it matters                                                                                                                                                                              |

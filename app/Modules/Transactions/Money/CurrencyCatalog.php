@@ -43,6 +43,19 @@ final readonly class CurrencyCatalog
         return false;
     }
 
+    /** @return list<string> */
+    public function supportedCodes(): array
+    {
+        $codes = [];
+        foreach ($this->editions as $edition) {
+            $codes += $edition;
+        }
+        $codes = array_keys($codes);
+        sort($codes);
+
+        return $codes;
+    }
+
     public function resolve(int $edition, string $code, string $civilDate): ResolvedCurrency
     {
         if ($edition < 1) {

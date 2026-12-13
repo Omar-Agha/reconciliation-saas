@@ -17,6 +17,7 @@ final readonly class ExecutionStatus
         public ?ProcessingStage $processingStage,
         public int $revision,
         public int $actorId,
+        public int $membershipId,
         public ?ExecutionFailure $failure,
         public int $noProgressFailures,
         public ?CarbonImmutable $retryAt,

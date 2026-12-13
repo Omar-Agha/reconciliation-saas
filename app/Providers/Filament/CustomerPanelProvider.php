@@ -15,6 +15,9 @@ use App\Filament\Customer\Resources\FinancialTransactionResource;
 use App\Filament\Customer\Resources\ImportBatchResource;
 use App\Filament\Customer\Resources\MappingTemplateResource;
 use App\Filament\Customer\Resources\NormalizationRunResource;
+use App\Filament\Customer\Resources\ReconciliationConfigurationResource;
+use App\Filament\Customer\Resources\ReconciliationMatchResource;
+use App\Filament\Customer\Resources\ReconciliationRunResource;
 use App\Modules\Tenancy\Models\Organization;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -49,8 +52,9 @@ class CustomerPanelProvider extends PanelProvider
                 Team::class,
                 Invitations::class,
             ])
-            ->resources([DataSourceResource::class, ImportBatchResource::class, MappingTemplateResource::class, FinancialTransactionResource::class, NormalizationRunResource::class])
-            ->navigationGroups([__('Data Management'), __('transactions.navigation'), __('Organization')])
+            ->resources([DataSourceResource::class, ImportBatchResource::class, MappingTemplateResource::class, FinancialTransactionResource::class, NormalizationRunResource::class,
+                ReconciliationConfigurationResource::class, ReconciliationRunResource::class, ReconciliationMatchResource::class])
+            ->navigationGroups([__('Data Management'), __('transactions.navigation'), __('reconciliation.navigation'), __('Organization')])
             ->middleware(['web', DispatchServingFilamentEvent::class])
             ->authMiddleware(['auth', 'verified', AuthorizePanelAccess::class], isPersistent: true);
     }

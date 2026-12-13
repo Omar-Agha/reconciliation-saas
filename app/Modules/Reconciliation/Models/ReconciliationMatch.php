@@ -6,7 +6,14 @@ namespace App\Modules\Reconciliation\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-/** @internal Used as the audit target for an immutable accepted decision. */
+/**
+ * @internal Use an authorized query to read the immutable decision.
+ *
+ * @property int $run_id
+ * @property int $left_minor
+ * @property int $currency_scale
+ * @property string $currency_code
+ */
 final class ReconciliationMatch extends Model
 {
     public $timestamps = false;
