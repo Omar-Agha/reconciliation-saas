@@ -39,15 +39,15 @@ final class NormalizationActions
     {
         return Action::make('normalize')->label(__('transactions.normalize'))->icon(Heroicon::OutlinedPlay)
             ->authorize(fn (): bool => self::admission($batchId)?->canStart === true)
-            ->requiresConfirmation()->modalSubmitActionLabel(__('transactions.normalize'))
-            ->modalContent(function () use ($batchId): View {
-                $admission = self::admission($batchId);
-                abort_unless($admission?->canStart, 403);
-
-                return view('filament.customer.transactions.confirm-normalization', ['admission' => $admission]);
-            })
+            ->requiresConfirmation()->modalWidth('4xl')->stickyModalFooter()
+            ->modalHeading(__('transactions.start_normalization'))
+            ->modalDescription(__('transactions.normalization_review_intro'))
+            ->modalSubmitActionLabel(__('transactions.start_normalization'))
+            ->modalContent(fn (): View => view('filament.customer.transactions.confirm-normalization', app(CustomerAccess::class)->run(
+                fn (User $actor): array => app(CustomerNormalizationAdmission::class)->review($actor, $batchId),
+            )))
             ->schema(fn (): array => self::admission($batchId)?->source?->mode === TransactionIdentityMode::StableExternal
-                ? [Checkbox::make('assure')->label(__('transactions.attest'))->accepted()->required()]
+                ? [Checkbox::make('assure')->default(false)->label(__('transactions.attest'))->accepted()->required()]
                 : [])
             ->action(function (array $data, Action $action) use ($batchId): void {
                 $admission = self::admission($batchId);

@@ -2,23 +2,31 @@
 
 declare(strict_types=1);
 
+use App\Filament\Customer\Reconciliation\Forms;
 use App\Filament\Customer\Reconciliation\Pages\ListReconciliationConfigurations;
 use App\Filament\Customer\Reconciliation\Pages\ListReconciliationMatches;
 use App\Filament\Customer\Reconciliation\Pages\ListReconciliationRuns;
 use App\Filament\Customer\Reconciliation\Pages\ViewReconciliationConfiguration;
 use App\Filament\Customer\Reconciliation\Pages\ViewReconciliationRun;
 use App\Models\User;
+use App\Modules\DataSources\Actions\ManageDataSources;
+use App\Modules\DataSources\Models\DataSource;
 use App\Modules\Reconciliation\Actions\ApplyReconciliation;
+use App\Modules\Reconciliation\Actions\ManageConfigurations;
 use App\Modules\Reconciliation\Execution\ExecutionFailure;
 use App\Modules\Reconciliation\Execution\ExecutionLifecycle;
 use App\Modules\Reconciliation\Execution\ExecutionState;
+use App\Modules\Reconciliation\Policy\MatchingPolicy;
+use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use App\Modules\Reconciliation\Queries\FinancialResults;
 use App\Modules\Reconciliation\Queries\ReconciliationDecision;
 use App\Modules\Reconciliation\Queries\ReconciliationReport;
 use App\Modules\Reconciliation\Queries\Runs;
 use App\Modules\Reconciliation\Runs\RunRequest;
 use App\Modules\Tenancy\Enums\OrganizationRole;
+use App\Modules\Transactions\Money\CurrencyCatalog;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -90,11 +98,11 @@ it('keeps the mounted admission intent stable, gates progress and reads only the
     $run = DB::table('reconciliation_runs')->sole();
     expect($run->right_from)->toBe($run->left_from)->and($run->right_through)->toBe($run->left_through);
     $url = $base.'/reconciliation-runs/'.$run->id;
-    $this->get($url)->assertOk()->assertSee('wire:poll.5s', false)->assertSee('Waiting for processing')->assertSee('Completed report unavailable');
+    $this->get($url)->assertOk()->assertSee('wire:poll.5s', false)->assertSee('Waiting for processing')->assertSee('Completed report unavailable')->assertSee('data-processing-state="queued"', false);
     $this->get($url.'/summary')->assertNotFound();
     $result = $fixture->asMember(fn () => app(Runs::class)->find($fixture->actor, $run->id));
     Execution::deliver(Execution::reserve($result));
-    $this->get($url)->assertOk()->assertDontSee('wire:poll.5s', false)->assertSee('Accepted matches 3');
+    $this->get($url)->assertOk()->assertDontSee('wire:poll.5s', false)->assertSee('Accepted matches 3')->assertDontSee('Refresh status')->assertDontSee('data-processing-state=', false);
     $this->get($url.'/summary')->assertOk()->assertSee('Accepted match groups: 3')->assertSee('3 accepted participants')->assertSee('15.00 USD');
     $this->get($url.'/findings?outcome=unmatched')->assertOk()->assertSee('No findings match these filters');
     $this->get($url.'/findings?outcome=accepted')->assertOk()->assertSee('5.00 USD');
@@ -107,6 +115,8 @@ it('keeps matches visible after failed Apply, and allows only the exact executor
     $fixture = ApplyFixture::pair(2);
     $run = ApplyFixture::evaluated($fixture);
     $claim = Execution::claim($fixture, Execution::reserve($run));
+    $base = reconciliationPanel($fixture);
+    $this->get($base.'/reconciliation-runs/'.$run->id)->assertOk()->assertSee('data-processing-state="active"', false);
     $lifecycle = app(ExecutionLifecycle::class);
     $fixture->asMember(function () use ($fixture, $run, $claim, $lifecycle): void {
         app(ApplyReconciliation::class)->execute($fixture->actor, $run->id, $lifecycle->page($claim));
@@ -115,7 +125,7 @@ it('keeps matches visible after failed Apply, and allows only the exact executor
     $lifecycle->finish($claim, ExecutionFailure::FinancialInvariant);
     $base = reconciliationPanel($fixture);
     $url = $base.'/reconciliation-runs/'.$run->id;
-    $this->get($url)->assertOk()->assertSee('2 accepted matches remain authoritative')->assertDontSee('wire:poll.5s', false);
+    $this->get($url)->assertOk()->assertSee('2 accepted matches remain authoritative')->assertDontSee('wire:poll.5s', false)->assertDontSee('data-processing-state=', false);
     $this->get($url.'/summary')->assertNotFound();
     Livewire::test(ViewReconciliationRun::class, ['record' => $run->id])->assertActionVisible('retry_run')->assertActionHidden('cancel_run');
     $admin = User::factory()->create();
@@ -259,6 +269,10 @@ it('presents the immutable Orders and Stripe accounting and links repeat finding
             ->assertSee('2 of 5 records reconciled')->assertSee('2 of 6 records reconciled')->assertSee('-5.00 USD')
             ->assertSee('900.00 USD')->assertSee('1,395.00 USD')->assertDontSee('495.00 USD');
     }
+    $findings = $base.'/reconciliation-runs/'.$first->run->id.'/findings';
+    $this->get($findings.'?side=right')->assertOk()->assertSee('Stripe amount minus Orders amount')->assertSee('-5.00 USD');
+    $ambiguousId = DB::table('reconciliation_run_findings')->where(['run_id' => $first->run->id, 'side' => 'left', 'outcome' => 'ambiguous'])->value('transaction_id');
+    $this->get($findings.'?finding='.$ambiguousId)->assertOk()->assertSee('Known candidates for this record: 2')->assertSee('PAY003')->assertSee('PAY004');
     $run = $base.'/reconciliation-runs/'.$repeat->run->id;
     $this->get($run)->assertOk()->assertSee('This run found records reconciled by earlier decisions');
     $this->get($run.'/findings?outcome=already_reconciled')->assertOk()->assertSee('Earlier accepted match');
@@ -297,4 +311,67 @@ it('keeps reporting presets valid and preserves deliberate independent reporting
         ->assertMountedActionModalSee('Choose a valid inclusive date range of up to 366 calendar days.')
         ->set($path.'right_through', '2026-12-03')->callMountedAction()->assertHasNoActionErrors();
     expect(DB::table('reconciliation_runs')->sole()->right_from)->toBe('2026-12-02');
+});
+
+it('describes an empty source and empty run without a coverage denominator', function (): void {
+    $fixture = RunFixture::create(stableRight: true);
+    $fixture->right->fixture->source->update(['name' => 'Stripe']);
+    $fixture->publish($fixture->left->prepare("2026-09-17,12.00,USD,ORDER-1,REF-1,,,,,,C\n"));
+    $base = reconciliationPanel($fixture);
+    $onlyOrders = $fixture->admit();
+    Execution::deliver(Execution::reserve($onlyOrders));
+    $url = $base.'/reconciliation-runs/'.$onlyOrders->id;
+    foreach ([$url, $url.'/summary'] as $path) {
+        $this->get($path)->assertOk()->assertSee('No Stripe transactions were included in this run')
+            ->assertDontSee('0 of 0 records reconciled');
+    }
+
+    $empty = $fixture->admit($fixture->request(currency: 'JPY'));
+    Execution::deliver(Execution::reserve($empty));
+    $this->get($base.'/reconciliation-runs/'.$empty->id.'/summary')->assertOk()
+        ->assertSee('No financial records fell within the selected periods')->assertDontSee('0 of 0 records reconciled');
+});
+
+it('preloads bounded eligible configurations and supported currencies while keeping search and the empty filter', function (): void {
+    $fixture = RunFixture::create();
+    $foreign = RunFixture::create();
+    reconciliationPanel($fixture);
+    $fixture->asMember(function () use ($fixture, $foreign): void {
+        $manager = app(ManageConfigurations::class);
+        $purpose = ReconciliationPurpose::OrderCollection;
+        $organization = $fixture->left->fixture->source->organization;
+        $ids = [];
+        foreach (range(1, 30) as $index) {
+            $source = DataSource::factory()->for($organization)->create(['classification' => 'other']);
+            $id = $manager->createDraft($fixture->actor, sprintf('Retail %02d', $index), $purpose,
+                $fixture->left->fixture->source->id, $purpose->leftRole(), $source->id, $purpose->rightRole(), true);
+            $manager->publishAndActivate($fixture->actor, $id, new MatchingPolicy(8));
+            $ids[$index] = $id;
+            if ($index === 1) {
+                app(ManageDataSources::class)->archive($fixture->actor, $source->id);
+            } elseif ($index === 2) {
+                $source->update(['classification' => 'bank_account']);
+            }
+        }
+
+        $select = Forms::configuration(true);
+        expect($select->isPreloaded())->toBeTrue()
+            ->and($select->getOptions())->toHaveCount(25)->not->toHaveKeys([$ids[1], $ids[2], $foreign->configurationId]);
+        expect($select->getSearchResults('Retail 30'))->toHaveKey($ids[30]);
+        expect($select->getOptions())->not->toHaveKey($ids[30]);
+        $form = Livewire::test(ListReconciliationRuns::class)->mountAction('start');
+        $form->set('mountedActions.0.data.configuration_id', (string) $ids[30])->assertMountedActionModalSee('Retail 30');
+    });
+    $view = Livewire::test(ListReconciliationRuns::class)->mountAction('start');
+    $view->assertMountedActionModalSee('All supported currencies');
+    $currency = collect(Forms::admission(null))->first(
+        fn ($field): bool => $field instanceof Select && $field->getName() === 'currency_code',
+    );
+    expect($currency->isPreloaded())->toBeTrue()
+        ->and(array_keys($currency->getOptions()))->toBe(app(CurrencyCatalog::class)->supportedCodes());
+
+    $uuid = $view->get('mountedActions.0.data.request_uuid');
+    $view->setActionData(['configuration_id' => $fixture->configurationId, 'left_from' => '2026-09-17', 'left_through' => '2026-09-17',
+        'independent' => false, 'currency_code' => null, 'request_uuid' => $uuid])->callMountedAction()->assertHasNoActionErrors();
+    expect(DB::table('reconciliation_runs')->sole()->currency_code)->toBeNull();
 });

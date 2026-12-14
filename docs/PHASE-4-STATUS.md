@@ -17,3 +17,5 @@ Phase 4.2 is approved for the exact run-admission and input-loading boundary at 
 Phase 4.5 adds leased background execution, authorized recovery and exact-member reauthorization. Its execution record is separate from the pinned run and its committed decisions. Phase 4.6 was authorized at `40931f2ed9710d3811f21248e7e4631c8026c378` to implement the customer workflow. Phase 4.7 awaits architectural review and manual customer acceptance. [Phase 4.6 record](PHASE-4.6-STATUS.md) Whole-engine capacity and the inherited commercial gates remain open. [Phase 4.5 status](PHASE-4.5-STATUS.md) · [Recovery](PHASE-4.5-RECOVERY.md) · [Benchmarks](PHASE-4.5-BENCHMARKS.md)
 
 Phase 4.6.2 builds on the approved Phase 4.6 reconciliation workflow and the Phase 4.6.1 source identity and mapping work. See the [Phase 4.6.2 implementation and verification record](PHASE-4.6.2-STATUS.md).
+
+Phase 4.6.3 is the final customer presentation checkpoint before the Phase 4.7 audit. [Phase 4.6.3 verification](PHASE-4.6.3-STATUS.md)

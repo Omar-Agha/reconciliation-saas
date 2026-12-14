@@ -62,7 +62,6 @@
             @endforeach
         </dl>
     </details>
-    <p><strong>{{ __('ingestion.preparation_freeze') }}</strong></p>
     @if ($revise)
         <div><x-filament::button color="gray" wire:click="replaceMountedAction('mapping')">{{ __('Revise mapping') }}</x-filament::button></div>
     @endif

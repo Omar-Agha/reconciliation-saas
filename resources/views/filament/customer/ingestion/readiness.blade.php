@@ -10,10 +10,14 @@
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem">
     <div style="display:grid;align-content:start;gap:0.4rem">
         <h3><strong>{{ __('ingestion.readiness_validation') }}</strong></h3>
-        <div><x-filament::badge :color="$validation->status === ValidationStatus::Passed ? 'success' : 'warning'">{{ Display::outcome($validation->status) }}</x-filament::badge></div>
+        <div><x-filament::badge :color="match ($validation->status) {
+            ValidationStatus::Passed => ($summary['warnings'] ?? 0) > 0 ? 'warning' : 'success',
+            ValidationStatus::Invalid, ValidationStatus::Failed => 'danger',
+            default => 'gray',
+        }" >{{ Display::outcome($validation->status) }}</x-filament::badge></div>
         @if ($summary)
             <dl style="display:grid;grid-template-columns:1fr auto;gap:0.25rem 0.75rem">
-                @foreach (['valid' => 'Valid records', 'invalid' => 'Invalid records', 'blocking_errors' => 'Blocking errors', 'warnings' => 'Warnings'] as $key => $label)
+                @foreach (['valid' => 'Valid records', 'invalid' => 'Invalid records', 'blocking_errors' => 'Blocking errors', 'warnings' => 'ingestion.validation_warnings'] as $key => $label)
                     <dt>{{ __($label) }}</dt><dd>{{ number_format($summary[$key]) }}</dd>
                 @endforeach
             </dl>
@@ -33,6 +37,7 @@
                 <x-filament::link :href="DataSourceResource::getUrl('view', ['record' => $sourceIdentity->sourceId])">{{ __('ingestion.configure_identity') }}</x-filament::link>
             @endif
         @else
+            <div><x-filament::badge color="success">{{ __('ingestion.mapping_prerequisites_met') }}</x-filament::badge></div>
             <p>{{ __('ingestion.readiness_normalization_mapped') }}</p>
         @endif
     </div>
@@ -44,6 +49,7 @@
                 <p>{{ __('ingestion.'.$message) }}</p>
             @endforeach
         @else
+            <div><x-filament::badge color="success">{{ __('ingestion.mapping_prerequisites_met') }}</x-filament::badge></div>
             <p>{{ __('ingestion.readiness_reference_mapped') }}</p>
         @endif
     </div>

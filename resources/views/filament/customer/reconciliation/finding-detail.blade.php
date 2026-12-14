@@ -1,6 +1,5 @@
 @php
     use App\Filament\Customer\Reconciliation\Display;
-    use App\Filament\Customer\Resources\FinancialTransactionResource;
     use App\Filament\Customer\Resources\ReconciliationMatchResource;
     use App\Modules\Reconciliation\Runs\RunSide;
 @endphp
@@ -10,8 +9,13 @@
             <p>{{ __('reconciliation.'.$message) }}</p>
         @endforeach
         @if ($selected->delta_minor !== null)
-            <div style="font-size:1.125rem"><strong>{{ __('reconciliation.delta_orientation', ['left' => $leftName, 'right' => $rightName]) }}
-                <bdi>{{ Display::amount((string) $selected->delta_minor, $selected->currency_scale, $selected->currency_code) }}</bdi></strong></div>
+            <div style="padding:0.75rem;border-inline-start:0.25rem solid currentColor">
+                <div>{{ __('reconciliation.delta_orientation', ['left' => $leftName, 'right' => $rightName]) }}</div>
+                <strong style="font-size:1.75rem"><bdi>{{ Display::amount((string) $selected->delta_minor, $selected->currency_scale, $selected->currency_code) }}</bdi></strong>
+            </div>
+        @endif
+        @if (in_array($selected->outcome, ['ambiguous', 'search_incomplete'], true))
+            @include('filament.customer.reconciliation.candidate-sample')
         @endif
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem">
             @foreach ([$selected->transaction_id, $selected->counterpart_id] as $transactionId)
@@ -30,29 +34,10 @@
         @if ($selected->applied_match_id || $selected->previous_match_id)
             <x-filament::link :href="ReconciliationMatchResource::getUrl('view', ['record' => $selected->applied_match_id ?? $selected->previous_match_id])">{{ __($selected->previous_match_id ? 'reconciliation.previous_match_link' : 'reconciliation.match') }}</x-filament::link>
         @endif
-        @if ($details->proof->samples !== [] && $selected->outcome !== 'already_reconciled')
+        @if (! in_array($selected->outcome, ['ambiguous', 'search_incomplete', 'already_reconciled'], true) && $details->proof->samples !== [])
             <details>
                 <summary style="cursor:pointer">{{ __('reconciliation.candidate_details') }}</summary>
-                <div style="display:grid;gap:0.5rem;margin-block-start:0.5rem">
-                    @if ($details->proof->degree !== null)
-                        <p>{{ __('reconciliation.candidate_count', ['count' => $details->proof->degree]) }}</p>
-                    @endif
-                    <p>{{ __($details->completeSample() ? 'reconciliation.candidates_complete' : 'reconciliation.candidate_samples') }}</p>
-                    <ul role="list">
-                        @foreach ($details->proof->samples as $candidate)
-                            @php($captured = $evidence[$candidate] ?? null)
-                            <li>
-                                <x-filament::link :href="FinancialTransactionResource::getUrl('view', ['record' => $candidate])">
-                                    <bdi>{{ $externalIds[$candidate] ?? __('transactions.numbered_transaction', ['id' => $candidate]) }}</bdi>
-                                </x-filament::link>
-                                @if ($captured)
-                                    · <bdi>{{ $captured->civilDate }}</bdi>
-                                    · <bdi>{{ Display::amount($captured->money['minor_units'], $captured->money['scale'], $captured->money['currency']) }}</bdi>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
-                </div>
+                @include('filament.customer.reconciliation.candidate-sample')
             </details>
         @endif
     </div>

@@ -25,9 +25,17 @@
         @else
             <div style="display:grid;gap:0.75rem">
                 <div role="status" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
+                    @include('filament.customer.components.processing-indicator', ['mode' => match ($run->state) {
+                        State::Processing => 'active', State::Waiting => 'queued', State::WaitingRetry, State::Blocked => 'retry', default => null,
+                    }])
                     <x-filament::badge :color="$run->state->color()">{{ __('transactions.state.'.$run->state->value) }}</x-filament::badge>
                     <span>{{ __('transactions.progress', ['count' => $run->processedRows, 'total' => $run->expectedRows, 'percent' => $run->percentage()]) }}</span>
                 </div>
+                @if ($run->state === State::Processing)
+                    <p>{{ __('transactions.active_normalization') }}</p>
+                @elseif ($run->state === State::Waiting)
+                    <p>{{ __('reconciliation.queued_help') }}</p>
+                @endif
                 <progress aria-label="{{ __('transactions.committed_progress') }}" max="{{ $run->expectedRows }}" value="{{ $run->processedRows }}" style="width:min(100%,26rem)"></progress>
                 <dl>
                     <dt>{{ __('transactions.request_time') }}</dt><dd><bdi>{{ $run->requestedAt->format('Y-m-d H:i:s T') }}</bdi></dd>

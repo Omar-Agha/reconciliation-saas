@@ -28,6 +28,17 @@ final class Display
         return $options;
     }
 
+    public static function outcomeColor(string $outcome): string
+    {
+        return match ($outcome) {
+            'accepted' => 'success',
+            'already_reconciled' => 'info',
+            'discrepancy' => 'danger',
+            'ambiguous', 'search_incomplete', 'eligibility_changed', 'required_reference_changed', 'allocation_unavailable' => 'warning',
+            default => 'gray',
+        };
+    }
+
     public static function amount(string $minor, int $scale, string $code, bool $groupThousands = false): string
     {
         $decimal = TransactionDisplay::exact($minor, $scale);

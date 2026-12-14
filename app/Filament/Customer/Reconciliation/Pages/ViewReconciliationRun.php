@@ -8,6 +8,7 @@ use App\Filament\Customer\CustomerAccess;
 use App\Filament\Customer\Reconciliation\RunActions;
 use App\Filament\Customer\Resources\ReconciliationRunResource;
 use App\Models\User;
+use App\Modules\Reconciliation\Execution\ExecutionState;
 use App\Modules\Reconciliation\Queries\ExecutionStatus;
 use App\Modules\Reconciliation\Queries\FinancialResults;
 use App\Modules\Reconciliation\Queries\Runs;
@@ -30,7 +31,7 @@ final class ViewReconciliationRun extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [...RunActions::controls($this->progress()), Action::make('refresh_run')->label(__('reconciliation.refresh'))
-            ->color('gray')->action(fn () => null)];
+            ->visible(fn (): bool => $this->progress()->state !== ExecutionState::Completed)->color('gray')->action(fn () => null)];
     }
 
     protected function getViewData(): array

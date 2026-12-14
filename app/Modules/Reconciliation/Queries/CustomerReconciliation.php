@@ -7,6 +7,7 @@ namespace App\Modules\Reconciliation\Queries;
 use App\Models\User;
 use App\Modules\DataSources\Enums\DataSourceClassification;
 use App\Modules\DataSources\Models\DataSource;
+use App\Modules\Reconciliation\ConfigurationStatus;
 use App\Modules\Reconciliation\Models\Configuration;
 use App\Modules\Reconciliation\Models\ReconciliationMatch;
 use App\Modules\Reconciliation\Models\ReconciliationRun;
@@ -25,6 +26,23 @@ final readonly class CustomerReconciliation
         return Configuration::query()->where('organization_id', $this->access->organizationForRead($actor))
             ->with(['leftSource:id,organization_id,name,classification,archived_at',
                 'rightSource:id,organization_id,name,classification,archived_at', 'activeVersion']);
+    }
+
+    /** @return Builder<Configuration> */
+    public function admissionConfigurations(User $actor): Builder
+    {
+        return $this->configurations($actor)->without('activeVersion')
+            ->where('status', ConfigurationStatus::Active->value)->whereNotNull('active_version_id')
+            ->whereHas('leftSource', fn (Builder $query): Builder => self::eligibleSource($query, 'left_role'))
+            ->whereHas('rightSource', fn (Builder $query): Builder => self::eligibleSource($query, 'right_role'));
+    }
+
+    /** @param Builder<DataSource> $query @return Builder<DataSource> */
+    private static function eligibleSource(Builder $query, string $roleColumn): Builder
+    {
+        return $query->whereNull('archived_at')->where(fn (Builder $query): Builder => $query
+            ->where('classification', DataSourceClassification::Other->value)
+            ->orWhereColumn('data_sources.classification', 'reconciliation_configurations.'.$roleColumn));
     }
 
     /** @return Builder<ReconciliationRun> */

@@ -461,10 +461,10 @@ it('shows persisted processing feedback without transitioning delayed work', fun
     ingestionPanelActor($owner, $source);
     Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('parser', data: ['delimiter' => ',', 'header' => 1]);
     $path = '/app/'.$source->organization_id.'/imports/'.$batch->id;
-    $this->get($path)->assertOk()->assertSee('Awaiting a worker')->assertSee('Refresh status');
+    $this->get($path)->assertOk()->assertSee('Awaiting a worker')->assertSee('Refresh status')->assertSee('data-processing-state="queued"', false);
     $batch->refresh();
     ImportWorkLease::claim($batch, (string) Str::uuid());
-    $this->get($path)->assertOk()->assertSee('Current attempt started')->assertDontSee($batch->parse_attempt_token);
+    $this->get($path)->assertOk()->assertSee('Current attempt started')->assertSee('Parsing your file')->assertSee('data-processing-state="active"', false)->assertDontSee($batch->parse_attempt_token);
     $this->travel(4)->minutes();
     $this->get($path)->assertOk()->assertSee('Waiting for another attempt')->assertSee('Taking longer than expected');
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Parsing);
@@ -612,6 +612,9 @@ it('guides mapping from the exact source identity while leaving ingestion and re
         ->and($identity->issuerSuggestion)->toBeNull()->and($identity->canRegister)->toBeFalse();
     ingestionPanelActor($analyst, $stable);
     $mapping = Livewire::test(ViewImport::class, ['record' => $batches[0]->id])->mountAction('mapping');
+    $mapping->assertMountedActionModalSee('Required for normalization')->assertMountedActionModalSee('Posted payment ID');
+    Livewire::test(ViewImport::class, ['record' => $batches[1]->id])->mountAction('mapping')
+        ->assertMountedActionModalDontSee('Required for normalization');
     $mapping->set($path.'bindings.external_id', '4')->assertSet($path.'settings.stable_external_id', false)
         ->set($path.'settings.stable_external_id', true)->assertSet($path.'settings.stable_external_id', true);
     $mapping->setActionData(exampleMappingState(['reference' => 5]) + ['verify_direction' => false])
@@ -673,7 +676,7 @@ it('shares downstream readiness with preparation and permits a deliberate missin
     $mapping = exampleMappingState();
     Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: $mapping)->assertHasNoActionErrors();
     runCustomerStage($batch, 'validate');
-    $this->get($url)->assertOk()->assertSee('Financial validation')->assertSee('Passed')
+    $this->get($url)->assertOk()->assertSee('Financial validation')->assertSee('Passed')->assertSee('Validation warnings')
         ->assertSee('Transaction reference is unmapped')->assertSee(__('ingestion.normalization_external_id_needed'));
     $mapping = exampleMappingState(['external_id' => 4]);
     Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('mapping', data: $mapping)->assertHasNoActionErrors();
@@ -685,6 +688,9 @@ it('shares downstream readiness with preparation and permits a deliberate missin
     $id = $batch->refresh()->current_validation_id;
     $review = Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('confirmImport', ['validation' => $id]);
     $review->assertMountedActionModalSee('Prepare anyway')->assertMountedActionModalSee('Transaction reference is unmapped')->assertMountedActionModalSee('ORD001');
+    $modal = $review->getMountedActionModalHtml();
+    expect(strpos($modal, 'id="preparation-freeze"'))->toBeGreaterThan(strpos($modal, 'class="fi-modal-footer-actions"'))
+        ->and($modal)->toContain('aria-describedby="preparation-freeze"');
     $review->callMountedAction()->assertHasNoActionErrors();
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Prepared);
     Livewire::test(ViewImport::class, ['record' => $batch->id])->assertActionHidden('mapping');

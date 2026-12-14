@@ -16,7 +16,7 @@
                 $rows[$label] = __('reconciliation.outcomes.'.$label);
             }
         }
-        $rows += ['unresolved_total' => __('reconciliation.unresolved_total'), 'admitted_total' => __('reconciliation.admitted_total')];
+        $rows += ['unresolved_total' => __($fullBreakdown ? 'reconciliation.unresolved_subtotal' : 'reconciliation.unresolved_total'), 'admitted_total' => __('reconciliation.admitted_total')];
     @endphp
     <x-filament::section :heading="$unitLabel" compact>
         <div tabindex="0" role="region" aria-label="{{ $unitLabel }}" style="overflow:auto">
@@ -37,7 +37,12 @@
                 </thead>
                 <tbody>
                     @foreach ($rows as $outcome => $label)
-                        <tr style="border-block-start:1px solid color-mix(in srgb,currentColor 14%,transparent)">
+                        <tr style="{{ match ($outcome) {
+                            'unresolved_total' => 'border-block-start:2px solid color-mix(in srgb,currentColor 22%,transparent);background:color-mix(in srgb,currentColor 4%,transparent);font-weight:600',
+                            'admitted_total' => 'border-block-start:2px solid color-mix(in srgb,currentColor 32%,transparent);background:color-mix(in srgb,currentColor 7%,transparent);font-weight:700',
+                            'accepted' => 'border-block-start:1px solid color-mix(in srgb,currentColor 14%,transparent);font-weight:650',
+                            default => 'border-block-start:1px solid color-mix(in srgb,currentColor 14%,transparent)',
+                        } }}">
                             <th scope="row" style="text-align:start;padding:0.55rem 0.5rem">{{ $label }}</th>
                             @foreach ($financialSides as $side => $name)
                                 @php

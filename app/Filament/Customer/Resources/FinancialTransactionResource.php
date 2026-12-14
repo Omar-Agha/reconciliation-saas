@@ -64,8 +64,7 @@ final class FinancialTransactionResource extends CustomerTransactionsResource
                 ))->placeholder(__('transactions.missing')),
             TextColumn::make('transaction_date')->label(__('Transaction date'))->date(),
             TextColumn::make('amount_minor')->label(__('transactions.primary_amount'))
-                ->formatStateUsing(fn (string $state, FinancialTransaction $record): string => Display::exact($state, $record->currency_scale)),
-            TextColumn::make('currency_code')->label(__('Currency')),
+                ->formatStateUsing(fn (string $state, FinancialTransaction $record): string => Display::exact($state, $record->currency_scale).' '.$record->currency_code),
             TextColumn::make('direction')->label(__('transactions.direction'))
                 ->state(fn (FinancialTransaction $record): string => __('transactions.direction_value.'.($record->direction->value ?? 'unknown'))),
             TextColumn::make('reference')->label(__('transactions.reference'))->wrap()
@@ -75,7 +74,8 @@ final class FinancialTransactionResource extends CustomerTransactionsResource
                     return count($values) > 1 ? __('transactions.ambiguous') : ($values[0] ?? null);
                 })->placeholder(__('transactions.missing')),
             TextColumn::make('uses_stable_identity')->label(__('transactions.identity_mode'))
-                ->formatStateUsing(fn (bool $state): string => Display::identity($state ? TransactionIdentityMode::StableExternal : TransactionIdentityMode::RowOnly)),
+                ->formatStateUsing(fn (bool $state): string => Display::identity($state ? TransactionIdentityMode::StableExternal : TransactionIdentityMode::RowOnly))
+                ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('id')->label(__('transactions.transaction_id'))->formatStateUsing(fn (int $state): string => '#'.$state)
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('automatically_eligible')->label(__('transactions.eligibility'))->badge()
@@ -121,7 +121,7 @@ final class FinancialTransactionResource extends CustomerTransactionsResource
 
                     return $query;
                 }),
-            ], layout: FiltersLayout::AboveContentCollapsible)->filtersFormColumns(3)->recordActions([self::recordLink()])
+            ], layout: FiltersLayout::AboveContent)->filtersFormColumns(3)->recordActions([self::recordLink()])
             ->emptyStateHeading(__('transactions.no_transactions'))->emptyStateDescription(__('transactions.no_transactions_help'));
     }
 

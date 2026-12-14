@@ -47,8 +47,12 @@
                     <table style="inline-size:100%;text-align:start;font-size:0.875rem">
                         <caption class="sr-only">{{ __('reconciliation.findings') }}</caption>
                         <thead><tr class="text-start">
-                            @foreach ([__('reconciliation.reference'), $leftName, $rightName, __('reconciliation.signed_difference'), __('reconciliation.outcome')] as $name)
-                                <th scope="col" style="padding:0.5rem 0.75rem;text-align:start">{{ $name }}</th>
+                            @foreach ([__('reconciliation.reference'), $leftName, $rightName, __('reconciliation.difference'), __('reconciliation.outcome')] as $name)
+                                <th scope="col" style="padding:0.5rem 0.75rem;text-align:start">{{ $name }}
+                                    @if ($loop->iteration === 4)
+                                        <span style="display:block;font-weight:400">{{ __('reconciliation.difference_order', ['left' => $leftName, 'right' => $rightName]) }}</span>
+                                    @endif
+                                </th>
                             @endforeach
                         </tr></thead>
                         <tbody>
@@ -77,7 +81,9 @@
                                         @endif
                                     </td>
                                     <td style="padding:0.5rem 0.75rem">
-                                        <x-filament::link :href="request()->fullUrlWithQuery(['finding' => $result->transaction_id])">{{ __('reconciliation.outcomes.' . $result->outcome) }}</x-filament::link>
+                                        <x-filament::link :href="request()->fullUrlWithQuery(['finding' => $result->transaction_id])"><x-filament::badge :color="Display::outcomeColor($result->outcome)">
+                                            <span style="text-decoration:underline;text-underline-offset:0.15em">{{ __('reconciliation.outcomes.' . $result->outcome) }}</span>
+                                        </x-filament::badge></x-filament::link>
                                         @if ($result->previous_match_id)
                                             <div><x-filament::link :href="ReconciliationMatchResource::getUrl('view', ['record' => $result->previous_match_id])">{{ __('reconciliation.previous_match_link') }}</x-filament::link></div>
                                         @endif

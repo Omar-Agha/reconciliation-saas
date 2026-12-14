@@ -20,6 +20,7 @@
             <div role="status" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
                 <x-filament::badge :color="Display::color($batch->status)">{{ Display::status($batch->status) }}</x-filament::badge>
                 @if ($processing && ! $reprocessing)
+                    @include('filament.customer.components.processing-indicator', ['mode' => $processing['mode']])
                     <strong>{{ $processing['label'] }}</strong>
                     @if ($processing['time']) <span>{{ $processing['timeLabel'] }} · {{ $processing['time'] }}</span> @endif
                 @elseif ($batch->currentValidation?->completed_at)

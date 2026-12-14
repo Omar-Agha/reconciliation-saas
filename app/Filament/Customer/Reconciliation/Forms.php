@@ -9,7 +9,7 @@ use App\Filament\Customer\Ingestion\IngestionDisplay;
 use App\Filament\Customer\Transactions\TransactionDisplay;
 use App\Models\User;
 use App\Modules\DataSources\Models\DataSource;
-use App\Modules\Reconciliation\ConfigurationStatus;
+use App\Modules\Reconciliation\Models\Configuration;
 use App\Modules\Reconciliation\Policy\DirectionPair;
 use App\Modules\Reconciliation\Policy\ReconciliationPurpose;
 use App\Modules\Reconciliation\Queries\ConfigurationDetails;
@@ -72,19 +72,39 @@ final class Forms
 
     public static function configuration(bool $active = false): Select
     {
-        return Select::make('configuration_id')->label(__('reconciliation.configuration'))->required()->searchable()
-            ->getSearchResultsUsing(fn (string $search): array => app(CustomerAccess::class)->run(
-                fn (User $actor): array => app(CustomerReconciliation::class)->configurations($actor)
-                    ->when($active, fn ($query) => $query->where('status', ConfigurationStatus::Active->value)
-                        ->whereHas('leftSource', fn ($query) => $query->whereNull('archived_at'))
-                        ->whereHas('rightSource', fn ($query) => $query->whereNull('archived_at')))
-                    ->where('name', 'ilike', CustomerReconciliation::namePattern($search))->orderBy('name')->orderBy('id')->limit(25)
-                    ->pluck('name', 'id')->all(),
-            ))
+        $select = Select::make('configuration_id')->label(__('reconciliation.configuration'))->required()->searchable()
+            ->getSearchResultsUsing(fn (string $search): array => self::configurationOptions($active, $search))
             ->getOptionLabelUsing(fn (mixed $value): ?string => app(CustomerAccess::class)->run(
-                fn (User $actor): ?string => app(CustomerReconciliation::class)->configurations($actor)
-                    ->whereKey(TransactionDisplay::filterId($value) ?? 0)->value('name'),
+                function (User $actor) use ($value, $active): ?string {
+                    $query = app(CustomerReconciliation::class);
+                    $configuration = ($active ? $query->admissionConfigurations($actor) : $query->configurations($actor))
+                        ->find(TransactionDisplay::filterId($value) ?? 0);
+
+                    return $configuration === null ? null : self::configurationLabel($configuration, $active);
+                },
             ));
+
+        return $active ? $select->options(fn (): array => self::configurationOptions(true))->preload() : $select;
+    }
+
+    /** @return array<int,string> */
+    private static function configurationOptions(bool $active, string $search = ''): array
+    {
+        return app(CustomerAccess::class)->run(function (User $actor) use ($active, $search): array {
+            $query = app(CustomerReconciliation::class);
+
+            return ($active ? $query->admissionConfigurations($actor) : $query->configurations($actor)->withoutEagerLoads())
+                ->when($search !== '', fn ($query) => $query->where('name', 'ilike', CustomerReconciliation::namePattern($search)))
+                ->orderBy('name')->orderBy('id')->limit(25)->get()
+                ->mapWithKeys(fn (Configuration $configuration): array => [$configuration->id => self::configurationLabel($configuration, $active)])->all();
+        });
+    }
+
+    private static function configurationLabel(Configuration $configuration, bool $active): string
+    {
+        return $active ? __('reconciliation.configuration_source_pair', [
+            'name' => $configuration->name, 'left' => $configuration->leftSource?->name, 'right' => $configuration->rightSource?->name,
+        ]) : $configuration->name;
     }
 
     /** @return list<Component> */
@@ -119,6 +139,10 @@ final class Forms
             ])->required()->default(0)->live()->helperText(function (Get $get) use ($configuration): string {
                 $monday = now()->startOfWeek();
                 $delay = min(3, max(0, (int) $get('max_forward_days')));
+
+                if ($delay === 0) {
+                    return __('reconciliation.same_day_explanation');
+                }
 
                 return __('reconciliation.delay_example', ['left' => $configuration->left['name'], 'right' => $configuration->right['name'],
                     'from' => $monday->translatedFormat('l'), 'through' => $monday->copy()->addDays($delay)->translatedFormat('l')]);
@@ -190,7 +214,8 @@ final class Forms
                     }
                 }),
             self::periodFields('right', $selected)->visible(fn (Get $get): bool => (bool) $get('independent')),
-            Select::make('currency_code')->label(__('reconciliation.currency'))->searchable()->options(array_combine($codes, $codes))
+            Select::make('currency_code')->label(__('reconciliation.currency'))->searchable()->preload()->options(array_combine($codes, $codes))
+                ->placeholder(__('reconciliation.all_currencies'))
                 ->helperText(__('reconciliation.currency_optional')),
             Section::make(__('reconciliation.before_start'))->compact()->collapsible()->collapsed()->schema([
                 Text::make(__('reconciliation.admission_help')),

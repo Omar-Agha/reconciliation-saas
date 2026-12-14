@@ -140,7 +140,9 @@ it('binds stable admission to the displayed Prepared import and exact validation
     $source = $fixture->fixture->source;
     $owner = $fixture->fixture->actor;
     $batch = $fixture->fixture->prepare('approved');
-    $other = $fixture->fixture->prepare('forged');
+    $other = $fixture->prepare("2026-12-01,25.00,USD,0002,,,,,,,C\n", bindings: [
+        'transaction_date' => 1, 'amount' => 2, 'currency' => 3, 'external_id' => 4,
+    ]);
     foreach ([OrganizationRole::Analyst, OrganizationRole::Viewer] as $role) {
         transactionPanelActor($source, transactionMember($source, $role));
         Livewire::test(ViewImport::class, ['record' => $batch->id])->call('mountAction', 'normalize', ['assure' => true])->call('callMountedAction');
@@ -149,10 +151,15 @@ it('binds stable admission to the displayed Prepared import and exact validation
 
     transactionPanelActor($source, $owner);
     $first = Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('normalize')
+        ->assertSet('mountedActions.0.data.assure', false)
+        ->assertMountedActionModalSee('Start normalization')->assertMountedActionModalSee('New transactions')
+        ->assertMountedActionModalSee('Normalization cannot be cancelled after it starts.')
         ->callMountedAction()->assertHasActionErrors(['assure']);
     $second = Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('normalize');
     $first->setActionData(['assure' => true])->callMountedAction()->assertHasNoActionErrors();
     $second->setActionData(['assure' => true])->callMountedAction();
+    Livewire::test(ViewImport::class, ['record' => $other->id])->mountAction('normalize')
+        ->assertMountedActionModalSee('Transaction reference unmapped');
     Livewire::test(ViewImport::class, ['record' => $other->id])
         ->callAction('normalize', data: ['assure' => true], arguments: [
             'batchId' => $batch->id, 'sourceId' => 99999, 'validationId' => $batch->current_validation_id,
@@ -180,6 +187,9 @@ it('allows analysts to start row identity and retry a failed archived run, and d
     Livewire::test(ViewImport::class, ['record' => $batch->id])->call('mountAction', 'normalize')->call('callMountedAction');
     expect(NormalizationExecution::count())->toBe(0);
     $path = transactionPanelActor($source, $analyst);
+    Livewire::test(ViewImport::class, ['record' => $batch->id])->mountAction('normalize')
+        ->assertMountedActionModalSee('Each distinct published source row')
+        ->assertMountedActionModalDontSee('A previously unseen trusted External ID');
     foreach ([$batch, $follower] as $input) {
         Livewire::test(ViewImport::class, ['record' => $input->id])->assertActionVisible('normalize')
             ->call('mountAction', 'normalize')->call('callMountedAction')->assertHasNoErrors();

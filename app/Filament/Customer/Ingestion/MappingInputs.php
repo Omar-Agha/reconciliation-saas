@@ -155,8 +155,8 @@ final class MappingInputs
                             ->url(DataSourceResource::getUrl('view', ['record' => $identity->sourceId])),
                     ])->columnSpanFull(),
                 ] : []),
-                $field('external_id')->label($identity->mode === TransactionIdentityMode::StableExternal
-                    ? __('ingestion.external_id_normalization_label') : self::fields()['external_id'])->helperText($identity->mode === TransactionIdentityMode::StableExternal
+                $field('external_id')->hint($identity->mode === TransactionIdentityMode::StableExternal
+                    ? __('ingestion.external_id_normalization_label') : null)->hintColor('warning')->helperText($identity->mode === TransactionIdentityMode::StableExternal
                     ? __('ingestion.external_id_format_help') : $optionalHelp['external_id'])->live()
                     ->afterStateUpdated(static function (Set $set, int|string|null $state, int|string|null $old): void {
                         if ((string) $state !== (string) $old) {

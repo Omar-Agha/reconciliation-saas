@@ -9,9 +9,10 @@
 <x-filament-panels::page>
     <x-filament::section :heading="__('reconciliation.accepted_decision')">
         <div style="display:grid;gap:0.75rem">
+            <div><x-filament::badge color="success">{{ __('reconciliation.accepted_status') }}</x-filament::badge></div>
             <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:0.75rem">
-                <div><dt>{{ __('reconciliation.reconciled_amount') }}</dt><dd style="font-size:1.35rem"><strong><bdi>{{ $allocated }}</bdi></strong></dd></div>
-                <div><dt>{{ __('reconciliation.reference') }}</dt><dd style="overflow-wrap:anywhere"><bdi>{{ $left->reference }}</bdi></dd></div>
+                <div><dt>{{ __('reconciliation.reconciled_amount') }}</dt><dd style="font-size:1.8rem"><strong><bdi>{{ $allocated }}</bdi></strong></dd></div>
+                <div><dt>{{ __('reconciliation.reference') }}</dt><dd style="overflow-wrap:anywhere"><strong style="font-size:1.25rem"><bdi>{{ $left->reference }}</bdi></strong></dd></div>
                 <div><dt>{{ __('reconciliation.purpose') }}</dt><dd>{{ __('reconciliation.purposes.'.$purpose) }}</dd></div>
                 <div><dt>{{ __('reconciliation.match') }}</dt><dd><bdi>#{{ $decision->id }}</bdi></dd></div>
             </dl>

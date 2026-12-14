@@ -369,7 +369,12 @@ final class ViewImport extends ViewRecord
             ->visible(fn (): bool => $batch->status === ImportBatchStatus::Ready && $batch->dataSource?->isActive() === true)
             ->requiresConfirmation()->modalWidth('6xl')->stickyModalFooter()
             ->modalHeading(__('ingestion.preparation_title'))->modalDescription(__('ingestion.preparation_description'))
-            ->modalCancelActionLabel(__('Return to import'))
+            ->modalCancelActionLabel(__('Return to import'))->modalFooterActionsAlignment('start')
+            ->modalFooterActions(fn (Action $action): array => [
+                Action::make('preparationWarning')->view('filament.customer.ingestion.preparation-warning'),
+                $action->getModalCancelAction(),
+                $action->getModalSubmitAction()?->extraAttributes(['aria-describedby' => 'preparation-freeze']),
+            ])
             ->modalSubmitActionLabel(function (array $arguments) use ($batch): string {
                 $validation = $this->reviewValidation($batch, $arguments);
 

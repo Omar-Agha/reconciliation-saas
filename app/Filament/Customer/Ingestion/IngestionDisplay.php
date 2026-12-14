@@ -79,7 +79,7 @@ final class IngestionDisplay
             : __(':template · version :number', ['template' => $version->template->name, 'number' => $version->version_number]);
     }
 
-    /** @return array{label:string,time:?string,timeLabel:string,delayed:bool}|null */
+    /** @return array{label:string,mode:string,time:?string,timeLabel:string,delayed:bool}|null */
     public static function processing(ImportBatch $batch): ?array
     {
         if (! in_array($batch->status, [ImportBatchStatus::Parsing, ImportBatchStatus::Validating], true)) {
@@ -93,10 +93,11 @@ final class IngestionDisplay
 
         return [
             'label' => match (true) {
-                $claimed => __('Processing'),
+                $claimed => __($batch->status === ImportBatchStatus::Validating ? 'ingestion.active_validation' : 'ingestion.active_parsing'),
                 $batch->parse_attempts > 0 => __('Waiting for another attempt'),
                 default => __('Awaiting a worker'),
             },
+            'mode' => $claimed ? 'active' : ($batch->parse_attempts > 0 ? 'retry' : 'queued'),
             'time' => ($claimed ? $lease->subSeconds(ParseLimits::LEASE_SECONDS) : $created)?->format('Y-m-d H:i:s T'),
             'timeLabel' => $claimed ? __('Current attempt started') : __('Validation requested'),
             'delayed' => ! $claimed && ($lease !== null

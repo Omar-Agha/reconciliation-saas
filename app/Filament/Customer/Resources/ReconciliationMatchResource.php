@@ -71,7 +71,7 @@ final class ReconciliationMatchResource extends ReconciliationResource
                     ->description(fn (ReconciliationMatch $record): string => __('reconciliation.run_number', ['id' => $record->run_id])),
                 TextColumn::make('decided_at')->label(__('reconciliation.decision_time'))
                     ->formatStateUsing(fn (string $state): string => Display::decisionTime(CarbonImmutable::parse($state))),
-                TextColumn::make('current_evidence_status')->label(__('reconciliation.current_evidence'))->badge()
+                TextColumn::make('current_evidence_status')->label(__('reconciliation.current_evidence_status'))->badge()
                     ->state(fn (ReconciliationMatch $record, ListReconciliationMatches $livewire): string => $livewire->currentEvidence((int) $record->getKey()))
                     ->color(fn (string $state): string => $state === 'disputed' ? 'warning' : 'gray')
                     ->formatStateUsing(fn (string $state): string => __('reconciliation.evidence_status.'.$state)),

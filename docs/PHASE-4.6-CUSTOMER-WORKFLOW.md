@@ -16,6 +16,14 @@ Select the transaction date column before confirming the format. Native Excel da
 
 Open **Source Transactions** to review canonical records from their originating sources. Reconciliation links independent records for a financial purpose. External IDs and original files follow their existing permissions. Completed runs show new matches, previously reconciled records and unresolved records per source. Open the **Historical report** for exact amounts by currency and stored scale. Compare only established pairs in **Findings**. A later dispute appears on the authoritative match alongside the original acceptance.
 
+## Reviewing and starting work
+
+Open **Start normalization** from a Prepared import to review the verified record count, source identity method and mapped External ID. The stable identity confirmation starts unchecked. Normalization pins the Prepared input and cannot be cancelled once admitted. The review identifies an unmapped shared reference before the first reconciliation run.
+
+The admission dialog offers a bounded initial set of eligible configurations and the supported currency codes before you type. Search can find other eligible configurations. **All supported currencies** leaves the currency filter unset.
+
+Queued, active and retry indicators reflect the recorded execution status. If a completed run included transactions from just one source, its historical report and overview show which source was empty and which scope settings to check. [Phase 4.6.3 verification](PHASE-4.6.3-STATUS.md)
+
 ## Manual acceptance
 
 1. Create two independent Data Sources. For Order collection, use merchant Orders on the left and Payment provider collections on the right. For Provider settlement, use Payment provider on the left and Bank account on the right. Register stable identity for each source using the issuing system or account and the three ID guarantees. Map External ID to the source’s transaction identifier and Transaction reference to the shared business reference.
