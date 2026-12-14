@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Modules\Transactions\Enums\NormalizationStatus;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Fixtures\Reconciliation\RunFixture;
 use Tests\Fixtures\Transactions\ExecutionFixture;
 use Tests\Fixtures\Transactions\PersistenceFixture;
@@ -20,6 +21,8 @@ if (! in_array($size, [1000, 10000, 100000], true)) {
 }
 $start = hrtime(true);
 $fixture = RunFixture::create(stableRight: true);
+// The fixture installs a test fake. Keep benchmark originals in the guarded private disk.
+Storage::forgetDisk('ingestion');
 foreach ([[$fixture->left, 'L'], [$fixture->right, 'R']] as [$source, $side]) {
     for ($offset = 0; $offset < $size; $offset += 10000) {
         $csv = '';

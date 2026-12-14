@@ -11,6 +11,7 @@ use App\Modules\Reconciliation\Runs\RunRequest;
 use App\Modules\Tenancy\TenantContext;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Fixtures\Reconciliation\RunFixture;
 
@@ -23,6 +24,7 @@ $start = hrtime(true);
 $prior = isset($argv[1]) ? ReconciliationRun::query()->findOrFail((int) $argv[1]) : null;
 if ($prior === null) {
     $fixture = RunFixture::create(stableRight: true);
+    Storage::forgetDisk('ingestion');
     $fixture->asMember(fn () => app(ManageConfigurations::class)->publishAndActivate(
         $fixture->actor, $fixture->configurationId, new MatchingPolicy(8, 1),
     ));

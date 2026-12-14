@@ -28,6 +28,8 @@ final class WorkerProbe extends ServiceProvider
 
     private array $queries = [];
 
+    private array $lockAcquiredAt = [];
+
     private array $sampleCounts = [];
 
     public function boot(): void
@@ -61,6 +63,7 @@ final class WorkerProbe extends ServiceProvider
             if ($this->run !== null && $event->connection->transactionLevel() === 1) {
                 $this->pageStarted = hrtime(true);
                 $this->queries = [];
+                $this->lockAcquiredAt = [];
                 $this->workerPage = false;
             }
         });
@@ -74,6 +77,7 @@ final class WorkerProbe extends ServiceProvider
                 'elapsed_ms' => ($end - $this->pageStarted) / 1e6,
                 'tail_ms' => ($end - $this->lastQuery) / 1e6,
                 'queries' => $this->queries,
+                'held_ms' => (object) array_map(static fn (int $acquired): float => ($end - $acquired) / 1e6, $this->lockAcquiredAt),
             ]);
             $this->workerPage = false;
         });
@@ -95,6 +99,7 @@ final class WorkerProbe extends ServiceProvider
         $label = match (true) {
             str_contains($sql, ' for share') && str_contains($sql, 'from "data_sources"') => 'source_lock',
             str_contains($sql, ' for no key update') && str_contains($sql, 'from "reconciliation_purposes"') => 'purpose_lock',
+            str_contains($sql, ' for no key update') && str_contains($sql, 'from "reconciliation_runs"') => 'run_lock',
             str_contains($sql, 'required_seen') => 'live_evidence',
             str_contains($sql, 'f.sole_transaction_id as counterpart') => 'proposal_read',
             str_contains($sql, 'hit.evidence_count') => 'candidate_probe',
@@ -111,6 +116,9 @@ final class WorkerProbe extends ServiceProvider
         };
         $this->queries[] = [$label, $event->time];
         $this->lastQuery = hrtime(true);
+        if (in_array($label, ['source_lock', 'purpose_lock', 'run_lock'], true)) {
+            $this->lockAcquiredAt[$label] = $this->lastQuery;
+        }
         if (in_array($label, ['historical_inputs', 'candidate_probe', 'proposal_read', 'live_evidence', 'current_claims'], true)
             && (str_starts_with($sql, 'select ') || str_starts_with($sql, 'with '))) {
             $key = $this->run.':'.$label;

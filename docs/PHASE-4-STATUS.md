@@ -21,3 +21,5 @@ Phase 4.6.2 builds on the approved Phase 4.6 reconciliation workflow and the Pha
 Phase 4.6.3 is the final customer presentation checkpoint before the Phase 4.7 audit. [Phase 4.6.3 verification](PHASE-4.6.3-STATUS.md)
 
 [Phase 4.7 checkpoints](PHASE-4.7-ROADMAP.md) · [Phase 4.7.1 implementation and verification](PHASE-4.7.1-STATUS.md)
+
+Phase 4.7.1 was architecturally approved at `fa653b1f6d8b05fa1359bfee0ea1dd2ce641ba64`. Phase 4.7.2A corrected REC-01, verified a review-only finding-write prototype across seven equivalent Horizon pairs, and profiled the existing Apply implementation. Production activation and Phase 4.7.2B await architectural review. Phase 4 and the inherited commercial gates remain open. [Phase 4.7.2A checkpoint](PHASE-4.7.2A-STATUS.md)

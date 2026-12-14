@@ -62,6 +62,7 @@ counts = Counter()
 report = {
     "run": run_id,
     "admission_wall_seconds": commits[-1]["unix"] - admitted,
+    "services_to_terminal_seconds": commits[-1]["unix"] - result["services_started"],
     "admission_to_first_dequeue_seconds": starts[0]["unix"] - admitted,
     "services_to_first_push_seconds": starts[0]["push"] - result["services_started"],
     "first_queue_seconds": starts[0]["unix"] - starts[0]["push"],
@@ -92,15 +93,19 @@ for stage, entries in stage_pages.items():
     statements = [len(tx["queries"]) for _, tx in entries]
     counts[stage] = sum(statements)
     queries = defaultdict(list)
+    held = defaultdict(list)
     for _, tx in entries:
         for kind, elapsed in tx["queries"]:
             labels[kind].append(elapsed)
             queries[kind].append(elapsed)
+        for kind, elapsed in tx.get("held_ms", {}).items():
+            held[kind].append(elapsed)
     report["stages"][stage] = {
         "pages": len(entries),
         "seconds": sum(page["duration_ms"] for page, _ in entries) / 1000,
         "transaction_ms": quantiles([tx["elapsed_ms"] for _, tx in entries]),
         "commit_tail_ms": quantiles([tx["tail_ms"] for _, tx in entries]),
+        "lock_result_to_commit_ms": {kind: quantiles(values) for kind, values in held.items()},
         "client_sql": sum(statements),
         "client_sql_per_page": quantiles(statements),
         "query_groups": {kind: [len(values), round(sum(values), 3), quantiles(values)] for kind, values in queries.items()},

@@ -10,6 +10,7 @@ import time
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("fixture", type=Path)
+parser.add_argument("--dispatch-now", action="store_true", help="Run the normal due sweep immediately after service startup")
 args = parser.parse_args()
 fixture = json.loads(args.fixture.read_text())
 run_id = int(fixture["run"])
@@ -171,6 +172,8 @@ with (output / (tag + "-horizon.log")).open("w") as horizon_log, (
                 stderr=subprocess.STDOUT, start_new_session=True,
             ))
         summary["services_started"] = time.time()
+        if args.dispatch_now:
+            subprocess.run(command + ["reconciliation:dispatch-pending"], cwd=runtime, check=True, stdout=scheduler_log)
         deadline = time.monotonic() + 2400
         while time.monotonic() < deadline:
             if any(process.poll() is not None for process in processes):
