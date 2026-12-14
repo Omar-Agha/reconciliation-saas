@@ -110,4 +110,5 @@ return [
     'mapping_prerequisites_met' => 'Mapping prerequisite met',
     'active_parsing' => 'Parsing your file',
     'active_validation' => 'Validating financial records',
+    'processing_delayed' => 'This import is still pending. Status updates automatically. Contact support if it stays here.',
 ];

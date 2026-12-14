@@ -1,4 +1,9 @@
 {
+    "Awaiting a worker": "بانتظار عامل المعالجة",
+    "Waiting for another attempt": "بانتظار محاولة أخرى",
+    "Current attempt started": "بدأت المحاولة الحالية",
+    "Validation requested": "طُلب التحقق",
+    "Taking longer than expected": "تستغرق المعالجة وقتًا أطول من المتوقع",
     "Valid records": "السجلات الصالحة",
     "Invalid records": "السجلات غير الصالحة",
     "Return to import": "العودة إلى الاستيراد",

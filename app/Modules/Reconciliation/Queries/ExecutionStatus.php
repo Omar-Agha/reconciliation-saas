@@ -15,6 +15,7 @@ final readonly class ExecutionStatus
         public RunDetails $run,
         public ExecutionState $state,
         public ?ProcessingStage $processingStage,
+        public bool $workerActive,
         public int $revision,
         public int $actorId,
         public int $membershipId,
@@ -25,4 +26,9 @@ final readonly class ExecutionStatus
         public bool $cancellationAvailable,
         public bool $reportAvailable,
     ) {}
+
+    public function pollsAutomatically(): bool
+    {
+        return $this->state === ExecutionState::Pending || $this->state === ExecutionState::Processing;
+    }
 }

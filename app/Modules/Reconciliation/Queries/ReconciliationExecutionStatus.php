@@ -36,12 +36,13 @@ final readonly class ReconciliationExecutionStatus
             ->selectRaw(<<<'SQL'
                 json_build_object('state', e.state, 'actor_user_id', e.actor_user_id, 'membership_id', e.membership_id,
                     'failure', e.failure, 'revision', e.revision, 'no_progress_failures', e.no_progress_failures,
+                    'worker_active', e.state = 'processing' AND e.lease_until > statement_timestamp(),
                     'available_at', CASE WHEN e.state = 'pending' AND e.available_at > statement_timestamp() THEN e.available_at END)
                   AS execution_status
                 SQL)->firstOrFail();
         $status = (new RunExecution)->forceFill(json_decode((string) $run->getAttribute('execution_status'), true, flags: JSON_THROW_ON_ERROR));
 
-        return new ExecutionStatus(RunDetails::fromRun($run), $status->state, ProcessingStage::forRun($run), $status->revision,
+        return new ExecutionStatus(RunDetails::fromRun($run), $status->state, ProcessingStage::forRun($run), (bool) $status->getAttribute('worker_active'), $status->revision,
             $status->actor_user_id, $status->membership_id, $status->failure, $status->no_progress_failures, $status->available_at,
             $status->state->canRetry() && $run->stage !== RunStage::Failed,
             $run->financial_stage === FinancialStage::AwaitingApply && $run->stage !== RunStage::Failed,

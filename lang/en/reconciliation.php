@@ -72,6 +72,7 @@ return [
     'progress' => 'Committed progress',
     'refresh' => 'Refresh status',
     'state' => [
+        'recovering' => 'Waiting for worker recovery',
         'pending' => 'Waiting for processing',
         'waiting_retry' => 'Waiting to retry',
         'processing' => 'Processing',

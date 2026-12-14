@@ -56,9 +56,11 @@ trait InteractsWithImportReprocessing
 
         $role = app(CustomerAccess::class)->run(fn (User $actor, TenantContext $context) => $context->membership()->role);
 
+        $processing = IngestionDisplay::processing($batch);
+
         return hash('sha256', json_encode([
             $status, $role->value, $batch->dataSource?->name, $batch->dataSource?->isActive(),
-            IngestionDisplay::processing($batch)['delayed'] ?? false,
+            $processing['mode'] ?? null, $processing['delayed'] ?? false,
         ], JSON_THROW_ON_ERROR));
     }
 

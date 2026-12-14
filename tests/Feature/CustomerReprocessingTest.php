@@ -123,13 +123,15 @@ it('updates the reprocessing poll when the lease or publication changes and rech
     $admin = User::factory()->create();
     $membership = addTestMember($fixture->source->organization, $admin, OrganizationRole::Admin);
     reprocessingImportPage($fixture, $admin);
-    $page = Livewire::test(ViewImport::class, ['record' => $batch->id])->assertSee('Waiting for worker or delivery');
+    $page = Livewire::test(ViewImport::class, ['record' => $batch->id])->assertSee('Waiting for worker or delivery')
+        ->assertSeeHtml('data-processing-state="queued"')->assertDontSee('Refresh status');
     $waiting = $page->get('reprocessingPollState');
     $page->call('pollReprocessing')->assertSet('reprocessingPollState', $waiting);
     expect(fn () => $page->set('reprocessingPollState', 'forged'))->toThrow(CannotUpdateLockedPropertyException::class);
 
     DB::transaction(fn () => ImportWorkLease::claim(ImportBatch::query()->lockForUpdate()->findOrFail($batch->id), (string) Str::uuid()));
-    $page->call('pollReprocessing')->assertNotSet('reprocessingPollState', $waiting)->assertSee('Reprocessing is active');
+    $page->call('pollReprocessing')->assertNotSet('reprocessingPollState', $waiting)->assertSee('Reprocessing is active')
+        ->assertSeeHtml('data-processing-state="active"')->assertDontSee('Refresh status');
 
     $membership->delete();
     $page->call('pollReprocessing')->assertForbidden();

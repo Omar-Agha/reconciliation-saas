@@ -134,7 +134,8 @@ final readonly class NormalizationStatusQuery
                 CASE
                     WHEN normalization_executions.status IN ('completed', 'completed_with_issues', 'failed') THEN normalization_executions.status
                     WHEN normalization_executions.status = 'pending' AND EXISTS ({$earlier->toSql()}) THEN 'blocked'
-                    WHEN normalization_executions.status = 'processing' AND normalization_executions.lease_until > statement_timestamp() THEN 'processing'
+                    WHEN normalization_executions.status = 'processing' THEN
+                        CASE WHEN normalization_executions.lease_until > statement_timestamp() THEN 'processing' ELSE 'waiting_retry' END
                     WHEN normalization_executions.status = 'pending' AND normalization_executions.available_at > statement_timestamp() THEN 'waiting_retry'
                     ELSE 'waiting'
                 END AS customer_state

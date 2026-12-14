@@ -115,6 +115,9 @@ it('queues parsing and validation through actions and resumes on fresh requests'
     Livewire::test(ViewImport::class, ['record' => $batch->id])
         ->assertSee('Awaiting mapping')->callAction('mapping', data: exampleMappingState())->assertHasNoActionErrors();
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Validating);
+    $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()
+        ->assertSee('wire:poll.5s.visible', false)->assertSee('data-processing-state="queued"', false)
+        ->assertDontSee('Refresh status');
     runCustomerStage($batch, 'validate');
     $validation = $batch->refresh()->current_validation_id;
     Livewire::test(ViewImport::class, ['record' => $batch->id])
@@ -122,7 +125,8 @@ it('queues parsing and validation through actions and resumes on fresh requests'
         ->assertRedirect('/app/'.$source->organization_id.'/imports/'.$batch->id);
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Prepared);
     $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()
-        ->assertSee('Preparation details')->assertDontSee('Confirm preparation')->assertDontSee('wire:poll.5s.visible', false);
+        ->assertSee('Preparation details')->assertDontSee('Confirm preparation')->assertDontSee('wire:poll.5s.visible', false)
+        ->assertDontSee('data-processing-state=', false)->assertDontSee('Refresh status');
     $this->get('/app/'.$source->organization_id.'/data-sources/'.$source->id)->assertOk()->assertSee('Source import history')->assertSee('orders.csv');
 });
 
@@ -461,12 +465,19 @@ it('shows persisted processing feedback without transitioning delayed work', fun
     ingestionPanelActor($owner, $source);
     Livewire::test(ViewImport::class, ['record' => $batch->id])->callAction('parser', data: ['delimiter' => ',', 'header' => 1]);
     $path = '/app/'.$source->organization_id.'/imports/'.$batch->id;
-    $this->get($path)->assertOk()->assertSee('Awaiting a worker')->assertSee('Refresh status')->assertSee('data-processing-state="queued"', false);
+    $this->get($path)->assertOk()->assertSee('Awaiting a worker')->assertDontSee('Refresh status')->assertSee('data-processing-state="queued"', false)
+        ->assertSee('wire:poll.5s.visible', false)->assertSee('Cancel import');
     $batch->refresh();
     ImportWorkLease::claim($batch, (string) Str::uuid());
-    $this->get($path)->assertOk()->assertSee('Current attempt started')->assertSee('Parsing your file')->assertSee('data-processing-state="active"', false)->assertDontSee($batch->parse_attempt_token);
+    $this->get($path)->assertOk()->assertSee('Current attempt started')->assertSee('Parsing your file')->assertSee('data-processing-state="active"', false)->assertDontSee('Refresh status')->assertDontSee($batch->parse_attempt_token);
     $this->travel(4)->minutes();
-    $this->get($path)->assertOk()->assertSee('Waiting for another attempt')->assertSee('Taking longer than expected');
+    $this->get($path)->assertOk()->assertSee('Waiting for another attempt')->assertSee('Taking longer than expected')
+        ->assertSee('data-processing-state="retry"', false)->assertDontSee('Refresh status');
+    $other = PublishedImport::create($owner, $source, UI_LEDGER."2026-12-08,2,USD,0002\n");
+    Livewire::test(ViewImport::class, ['record' => $other->id])->callAction('mapping', data: exampleMappingState())->assertHasNoActionErrors();
+    ImportWorkLease::claim($other->refresh(), (string) Str::uuid());
+    $this->get('/app/'.$source->organization_id.'/imports/'.$other->id)->assertOk()->assertSee('Validating financial records')
+        ->assertSee('data-processing-state="active"', false)->assertSee('wire:poll.5s.visible', false)->assertDontSee('Refresh status');
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Parsing);
 });
 

@@ -98,7 +98,7 @@ it('keeps the mounted admission intent stable, gates progress and reads only the
     $run = DB::table('reconciliation_runs')->sole();
     expect($run->right_from)->toBe($run->left_from)->and($run->right_through)->toBe($run->left_through);
     $url = $base.'/reconciliation-runs/'.$run->id;
-    $this->get($url)->assertOk()->assertSee('wire:poll.5s', false)->assertSee('Waiting for processing')->assertSee('Completed report unavailable')->assertSee('data-processing-state="queued"', false);
+    $this->get($url)->assertOk()->assertSee('wire:poll.5s', false)->assertSee('Waiting for processing')->assertSee('Completed report unavailable')->assertSee('data-processing-state="queued"', false)->assertDontSee('Refresh status');
     $this->get($url.'/summary')->assertNotFound();
     $result = $fixture->asMember(fn () => app(Runs::class)->find($fixture->actor, $run->id));
     Execution::deliver(Execution::reserve($result));
@@ -116,7 +116,7 @@ it('keeps matches visible after failed Apply, and allows only the exact executor
     $run = ApplyFixture::evaluated($fixture);
     $claim = Execution::claim($fixture, Execution::reserve($run));
     $base = reconciliationPanel($fixture);
-    $this->get($base.'/reconciliation-runs/'.$run->id)->assertOk()->assertSee('data-processing-state="active"', false);
+    $this->get($base.'/reconciliation-runs/'.$run->id)->assertOk()->assertSee('data-processing-state="active"', false)->assertDontSee('Refresh status');
     $lifecycle = app(ExecutionLifecycle::class);
     $fixture->asMember(function () use ($fixture, $run, $claim, $lifecycle): void {
         app(ApplyReconciliation::class)->execute($fixture->actor, $run->id, $lifecycle->page($claim));
@@ -125,7 +125,7 @@ it('keeps matches visible after failed Apply, and allows only the exact executor
     $lifecycle->finish($claim, ExecutionFailure::FinancialInvariant);
     $base = reconciliationPanel($fixture);
     $url = $base.'/reconciliation-runs/'.$run->id;
-    $this->get($url)->assertOk()->assertSee('2 accepted matches remain authoritative')->assertDontSee('wire:poll.5s', false)->assertDontSee('data-processing-state=', false);
+    $this->get($url)->assertOk()->assertSee('2 accepted matches remain authoritative')->assertSee('Refresh status')->assertDontSee('wire:poll.5s', false)->assertDontSee('data-processing-state=', false);
     $this->get($url.'/summary')->assertNotFound();
     Livewire::test(ViewReconciliationRun::class, ['record' => $run->id])->assertActionVisible('retry_run')->assertActionHidden('cancel_run');
     $admin = User::factory()->create();
@@ -189,9 +189,10 @@ it('declares retry wait, cancels eligible work, and rejects a Livewire modal aft
         'available_at' => DB::raw("clock_timestamp() + interval '30 seconds'"),
         'due_at' => DB::raw("clock_timestamp() + interval '30 seconds'"),
     ]);
-    $this->get($base.'/reconciliation-runs/'.$run->id)->assertOk()->assertSee('Waiting to retry')->assertSee('wire:poll.5s', false);
+    $this->get($base.'/reconciliation-runs/'.$run->id)->assertOk()->assertSee('Waiting to retry')->assertSee('wire:poll.5s', false)
+        ->assertSee('data-processing-state="retry"', false)->assertDontSee('Refresh status');
     Livewire::test(ViewReconciliationRun::class, ['record' => $run->id])->callAction('cancel_run')->assertHasNoActionErrors();
-    $this->get($base.'/reconciliation-runs/'.$run->id)->assertOk()->assertSee('Cancelled')->assertDontSee('wire:poll.5s', false);
+    $this->get($base.'/reconciliation-runs/'.$run->id)->assertOk()->assertSee('Cancelled')->assertDontSee('wire:poll.5s', false)->assertDontSee('Refresh status');
     $analyst = User::factory()->create();
     $membership = addTestMember($fixture->left->fixture->source->organization, $analyst, OrganizationRole::Analyst);
     reconciliationPanel($fixture, $analyst);
@@ -374,4 +375,16 @@ it('preloads bounded eligible configurations and supported currencies while keep
     $view->setActionData(['configuration_id' => $fixture->configurationId, 'left_from' => '2026-09-17', 'left_through' => '2026-09-17',
         'independent' => false, 'currency_code' => null, 'request_uuid' => $uuid])->callMountedAction()->assertHasNoActionErrors();
     expect(DB::table('reconciliation_runs')->sole()->currency_code)->toBeNull();
+});
+
+it('shows reconciliation recovery when the recorded worker lease expires without changing execution state', function (): void {
+    $fixture = RunFixture::create();
+    $run = $fixture->admit();
+    Execution::claim($fixture, Execution::reserve($run));
+    Execution::lease($run, -2);
+    $path = reconciliationPanel($fixture).'/reconciliation-runs/'.$run->id;
+
+    $this->get($path)->assertOk()->assertSee('Waiting for worker recovery')->assertSee('data-processing-state="retry"', false)
+        ->assertSee('wire:poll.5s', false)->assertDontSee('data-processing-state="active"', false)->assertDontSee('Refresh status');
+    expect(Execution::execution($run)->state)->toBe(ExecutionState::Processing);
 });

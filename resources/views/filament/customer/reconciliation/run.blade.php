@@ -5,6 +5,7 @@
     use App\Filament\Customer\Resources\ReconciliationRunResource;
     use App\Modules\Reconciliation\Execution\ExecutionState;
     use App\Modules\Reconciliation\Runs\MatchingStage;
+    $displayState = Display::state($status);
 @endphp
 <x-filament-panels::page>
     @if ($report)
@@ -25,21 +26,22 @@
             @include('filament.customer.reconciliation.run-context')
         </x-filament::section>
     @endif
-    <div @if (in_array($status->state, [ExecutionState::Pending, ExecutionState::Processing], true)) wire:poll.5s @endif>
+    <div @if ($status->pollsAutomatically()) wire:poll.5s @endif>
         <x-filament::section :heading="__('reconciliation.progress')" :collapsible="$report !== null" :collapsed="$report !== null">
             <div aria-live="polite" class="space-y-2">
                 <div style="display:flex;align-items:center;gap:0.5rem">
-                    @include('filament.customer.components.processing-indicator', ['mode' => match ($status->state) {
-                        ExecutionState::Processing => 'active',
-                        ExecutionState::Pending => $status->retryAt === null ? 'queued' : 'retry',
+                    @include('filament.customer.components.processing-indicator', ['mode' => match ($displayState) {
+                        'processing' => 'active',
+                        'pending' => 'queued',
+                        'waiting_retry', 'recovering', 'blocked' => 'retry',
                         default => null,
                     }])
-                    <x-filament::badge>{{ __('reconciliation.state.' . Display::state($status)) }}</x-filament::badge>
+                    <x-filament::badge>{{ __('reconciliation.state.' . $displayState) }}</x-filament::badge>
                 </div>
                 @if ($status->state === ExecutionState::Pending && $status->retryAt === null)
                     <p>{{ __('reconciliation.queued_help') }}</p>
                 @endif
-                @if ($status->state === ExecutionState::Processing && $status->processingStage !== null)
+                @if ($status->workerActive && $status->processingStage !== null)
                     <p style="font-weight:600">{{ __('reconciliation.stages.' . $status->processingStage->value) }}</p>
                 @endif
                 @if ($status->retryAt !== null)

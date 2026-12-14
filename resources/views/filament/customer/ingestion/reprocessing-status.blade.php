@@ -5,7 +5,11 @@
 @endphp
 <div style="display:grid;gap:0.55rem;margin-top:0.75rem">
     @if ($reprocessing)
-        <strong role="status">{{ __('reprocessing.'.($reprocessing['delivery'] ?? $reprocessing['status'])) }}</strong>
+        <div role="status" style="display:flex;align-items:center;gap:0.5rem">
+            @include('filament.customer.components.processing-indicator', ['mode' => $processing['mode'] ?? null])
+            <strong>{{ $reprocessing['delivery'] === 'waiting' && ($processing['mode'] ?? null) === 'retry'
+                ? $processing['label'] : __('reprocessing.'.($reprocessing['delivery'] ?? $reprocessing['status'])) }}</strong>
+        </div>
         <p>{{ __('reprocessing.base', ['revision' => $reprocessing['base_revision']]) }} {{ __('reprocessing.pending', ['version' => $reprocessing['target_version']]) }}.</p>
         @if ($reprocessing['status'] === 'failed')
             <p>{{ Display::failure($batch->failure_code) }}</p>

@@ -40,12 +40,11 @@
             @endif
             @if ($processing)
                 @if ($processing['delayed'])
-                    <p style="margin-top:0.5rem"><strong>{{ __('Taking longer than expected') }}</strong> {{ __('The import is still pending. Refresh to check for an update, or contact support if it stays here.') }}</p>
+                    <p style="margin-top:0.5rem"><strong>{{ __('Taking longer than expected') }}</strong> {{ __('ingestion.processing_delayed') }}</p>
                 @endif
-                <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-top:0.75rem">
-                    <x-filament::button color="gray" size="sm" wire:click="$refresh">{{ __('Refresh status') }}</x-filament::button>
-                    @if (! $reprocessing && ImportBatchResource::can('cancel', $batch))<span>{{ __('Use Cancel import to stop this work and retain the file.') }}</span>@endif
-                </div>
+                @if (! $reprocessing && ImportBatchResource::can('cancel', $batch))
+                    <p style="margin-top:0.75rem">{{ __('Use Cancel import to stop this work and retain the file.') }}</p>
+                @endif
             @elseif (! $reprocessing && $batch->status === Status::Failed && $batch->dataSource?->isActive() && ImportBatchResource::can('retry', $batch))
                 <p style="margin-top:0.5rem">{{ __('Use Retry to resume with the saved configuration when the issue is resolved.') }}</p>
             @endif

@@ -55,7 +55,7 @@
                 @endif
                 @if ($run->publishedAt === null)
                     <p>{{ __('transactions.unpublished') }}</p>
-                    @if ($run->state === State::Blocked || $run->poll)
+                    @if ($run->state === State::Blocked && ! $run->poll)
                         <div><x-filament::button color="gray" size="sm" wire:click="$refresh">{{ __('Refresh status') }}</x-filament::button></div>
                     @endif
                 @endif

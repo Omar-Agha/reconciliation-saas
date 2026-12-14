@@ -63,7 +63,11 @@ final class Display
 
     public static function state(ExecutionStatus $status): string
     {
-        return $status->state === ExecutionState::Pending && $status->retryAt !== null ? 'waiting_retry' : $status->state->value;
+        return match ($status->state) {
+            ExecutionState::Pending => $status->retryAt === null ? 'pending' : 'waiting_retry',
+            ExecutionState::Processing => $status->workerActive ? 'processing' : 'recovering',
+            default => $status->state->value,
+        };
     }
 
     /** @return list<string> */

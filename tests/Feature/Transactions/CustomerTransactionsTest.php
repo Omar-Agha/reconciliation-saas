@@ -202,7 +202,10 @@ it('allows analysts to start row identity and retry a failed archived run, and d
         $lifecycle->fail($claim, NormalizationFailure::PreparedContract);
     });
     app(TenantContext::class)->runForMember($owner, $source->organization_id, fn () => app(ManageDataSources::class)->archive($owner, $source->id));
-    $this->get($path.'/normalization-runs/'.$next->id)->assertOk()->assertSee('The earlier run has failed')->assertDontSee('wire:poll.5s.visible', false);
+    $this->get($path.'/normalization-runs/'.$next->id)->assertOk()->assertSee('The earlier run has failed')->assertSee('Refresh status')->assertSee('data-processing-state="retry"', false)
+        ->assertDontSee('wire:poll.5s.visible', false);
+    $this->get($path.'/normalization-runs/'.$head->id)->assertOk()->assertDontSee('wire:poll.5s.visible', false)
+        ->assertDontSee('Refresh status')->assertDontSee('data-processing-state=', false);
 
     transactionPanelActor($source, $viewer);
     Livewire::test(ViewNormalizationRun::class, ['record' => $head->id])->call('mountAction', 'retryNormalization')->call('callMountedAction');
@@ -241,7 +244,8 @@ it('does not disclose provisionally committed facts, holds or outcome breakdown 
     $this->get($path.'/transactions/'.$id)->assertNotFound();
     $this->get($path.'/transactions')->assertOk()->assertSee('No published transactions found');
     $this->get($path.'/normalization-runs/'.$run->id)->assertOk()->assertSee('1 of 1 verified rows processed')
-        ->assertSee('All rows are processed. Publication is still pending.')->assertDontSee('Published results')->assertDontSee('hidden-key');
+        ->assertSee('All rows are processed. Publication is still pending.')->assertDontSee('Published results')->assertDontSee('hidden-key')
+        ->assertSee('data-processing-state="active"', false)->assertDontSee('Refresh status');
     $tenant->runForOrganization($source->organization_id, fn () => $commit->publish($claim));
 
     $later = $fixture->prepare("2026-12-04,2.00,USD,hidden-key,,,,,,,C\n2026-12-04,3.00,USD,new-hidden-key,,,,,,,C\n");
@@ -372,4 +376,25 @@ it('renders stored zero directions and filters the catalog by exact financial fa
     Livewire::test(ListTransactions::class)->set('tableFilters.direction.value', 'unknown')
         ->set('tableFilters.identity.value', 'row_only')->assertSee('unknown-zero')->assertCountTableRecords(1);
     $this->get($path.'/normalization-runs/'.$run->id)->assertOk()->assertSee('Accepted row-identity fallbacks');
+});
+
+it('polls normalization through queue and retry without manual refresh and stops after publication', function (): void {
+    $fixture = NormalizationFixture::create(false);
+    $actor = $fixture->fixture->actor;
+    $batch = $fixture->fixture->prepare('normalization-state', stable: false);
+    $execution = Execution::start($batch, $actor);
+    $path = transactionPanelActor($fixture->fixture->source, $actor).'/normalization-runs/'.$execution->id;
+
+    $this->get($path)->assertOk()->assertSee('data-processing-state="queued"', false)
+        ->assertSee('wire:poll.5s.visible', false)->assertDontSee('Refresh status');
+    app(TenantContext::class)->runForOrganization($batch->organization_id, function () use ($batch, $execution): void {
+        $lifecycle = app(NormalizationLifecycle::class);
+        $lifecycle->fail($lifecycle->claim($batch->organization_id, $execution->id, 1), null);
+    });
+    $this->get($path)->assertOk()->assertSee('Waiting for retry')->assertSee('data-processing-state="retry"', false)
+        ->assertSee('wire:poll.5s.visible', false)->assertDontSee('Refresh status');
+    Execution::makeDue($execution->id);
+    Execution::deliver($batch->organization_id, $execution->id, Execution::execution($execution->id)->work_revision);
+    $this->get($path)->assertOk()->assertSee('Published results')->assertDontSee('data-processing-state=', false)
+        ->assertDontSee('wire:poll.5s.visible', false)->assertDontSee('Refresh status');
 });
