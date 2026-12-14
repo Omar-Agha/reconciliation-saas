@@ -250,11 +250,20 @@ it('presents the immutable Orders and Stripe accounting and links repeat finding
         return $fixture->asMember(fn () => $result->report($fixture->actor, $run->id));
     };
     $first = $getReport();
+    $matches = DB::table('reconciliation_matches')->orderBy('id')->get()->all();
+    $claims = DB::table('reconciliation_match_participants')->orderBy('match_id')->orderBy('side')->get()->all();
     $repeat = $getReport();
     expect($first->run->acceptedCount)->toBe(2)->and($first->run->withheldCount)->toBe(0)
         ->and($repeat->run->acceptedCount)->toBe(0)->and($repeat->run->withheldCount)->toBe(0)
         ->and(DB::table('reconciliation_matches')->count())->toBe(2)
-        ->and(DB::table('reconciliation_match_participants')->count())->toBe(4);
+        ->and(DB::table('reconciliation_match_participants')->count())->toBe(4)
+        ->and(DB::table('reconciliation_matches')->orderBy('id')->get()->all())->toEqual($matches)
+        ->and(DB::table('reconciliation_match_participants')->orderBy('match_id')->orderBy('side')->get()->all())->toEqual($claims);
+    foreach ($claims as $claim) {
+        expect($claim->primary_minor)->toBe($claim->allocated_minor)
+            ->and($claim->run_id)->toBe($first->run->id)
+            ->and($claim->closed_revision)->toBeNull();
+    }
 
     foreach ([$first, $repeat] as $report) {
         $unit = $report->comparison()['USD:2'];
@@ -264,6 +273,8 @@ it('presents the immutable Orders and Stripe accounting and links repeat finding
             ->and($unit['outcomes']['ambiguous']['right']['records'])->toBe(2)
             ->and($unit['outcomes']['unmatched']['left']['records'])->toBe(1)
             ->and($unit['outcomes']['unmatched']['right']['records'])->toBe(1)
+            ->and($unit['outcomes'][$report === $first ? 'accepted' : 'already_reconciled']['left']['records'])->toBe(2)
+            ->and($unit['outcomes'][$report === $first ? 'accepted' : 'already_reconciled']['right']['records'])->toBe(2)
             ->and($unit['outcomes'][$report === $first ? 'accepted' : 'already_reconciled']['left']['primary_minor'])->toBe('60000')
             ->and($unit['outcomes'][$report === $first ? 'accepted' : 'already_reconciled']['right']['primary_minor'])->toBe('60000');
         $this->get($base.'/reconciliation-runs/'.$report->run->id.'/summary')->assertOk()

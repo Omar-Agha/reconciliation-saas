@@ -34,7 +34,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 4 — Reconciliation domain and matching engine
 
-**Phase 4.5 implements background execution and recovery.** Phase 4.6 implements the customer workflow. Phase 4.7 awaits architectural review and manual customer acceptance. The active timing targets, maximum-volume Horizon workload and inherited commercial gates remain open for Phase 4.7. [Phase 4.5 verification record](PHASE-4.5-STATUS.md) · [Implementation checkpoints](PHASE-4-ROADMAP.md)
+**Phase 4.5 implements background execution and recovery.** Phase 4.6 implements the customer workflow. Phase 4.6 completed manual customer acceptance. The Phase 4.7.1 architectural and performance audit is authorized. Its findings inform the next architectural approval. The active timing targets, maximum-volume Horizon workload and inherited commercial gates remain open for Phase 4.7. [Phase 4.5 verification record](PHASE-4.5-STATUS.md) · [Implementation checkpoints](PHASE-4-ROADMAP.md) · [Phase 4.7 checkpoints](PHASE-4.7-ROADMAP.md)
 
 - An authorized member can configure supported matching conditions and execute a run over two selected data sources in the same organization. Each run preserves its input scope, rule configuration, and engine version or equivalent execution identity.
 - The initial rule uses equality on the configured normalized reference and exact amounts in the same currency, with explicitly mapped transaction directions. The engine confirms only eligible, unambiguous one-to-one candidates. Tests cover ambiguous, unmatched, cross-currency, direction, and overlapping candidate cases. Results explain the applicable rule and outcome.
