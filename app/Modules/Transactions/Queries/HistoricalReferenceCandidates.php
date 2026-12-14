@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Transactions\Queries;
 
 use App\Models\User;
+use App\Modules\Transactions\Normalization\NormalizationStorageException;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use RuntimeException;
+use PDOException;
 
 /**
  * @internal Historical membership of exact requested references. Only canonical IDs leave Transactions.
@@ -86,9 +86,8 @@ final readonly class HistoricalReferenceCandidates
                 $organization, $sourceId, $boundary->sourceSequences[$sourceId],
                 json_encode($probes, JSON_THROW_ON_ERROR), self::EVIDENCE_BUDGET + 1, self::SENTINEL,
             ]);
-        } catch (QueryException) {
-            // Search failure is retryable from the unchanged checkpoint. Omit reference bindings from the error.
-            throw new RuntimeException('Historical reference competition could not be completed.');
+        } catch (PDOException $failure) {
+            throw NormalizationStorageException::fromDatabase($failure);
         }
 
         $results = [];
