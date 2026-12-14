@@ -110,14 +110,18 @@ it('queues parsing and validation through actions and resumes on fresh requests'
     Livewire::test(ViewImport::class, ['record' => $batch->id])
         ->callAction('parser', data: ['header' => 1, 'delimiter' => ','])->assertHasNoActionErrors();
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Parsing);
-    $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()->assertSee('wire:poll.5s.visible', false);
+    $queuedSpinner = '/<svg(?=[^>]*data-processing-state="queued")(?=[^>]*class="[^"]*\bfi-loading-indicator\b)[^>]*>/';
+    $parsing = $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()
+        ->assertSee('wire:poll.5s.visible', false);
+    expect($parsing->getContent())->toMatch($queuedSpinner);
     runCustomerStage($batch, 'parse');
     Livewire::test(ViewImport::class, ['record' => $batch->id])
         ->assertSee('Awaiting mapping')->callAction('mapping', data: exampleMappingState())->assertHasNoActionErrors();
     expect($batch->refresh()->status)->toBe(ImportBatchStatus::Validating);
-    $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()
-        ->assertSee('wire:poll.5s.visible', false)->assertSee('data-processing-state="queued"', false)
+    $validating = $this->get('/app/'.$source->organization_id.'/imports/'.$batch->id)->assertOk()
+        ->assertSee('wire:poll.5s.visible', false)
         ->assertDontSee('Refresh status');
+    expect($validating->getContent())->toMatch($queuedSpinner);
     runCustomerStage($batch, 'validate');
     $validation = $batch->refresh()->current_validation_id;
     Livewire::test(ViewImport::class, ['record' => $batch->id])
