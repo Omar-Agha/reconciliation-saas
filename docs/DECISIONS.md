@@ -383,6 +383,10 @@ Read the exact validation and approved source identity to present independent va
 
 Combine the published report buckets for display only within the same currency and stored scale. Aggregate amounts as exact minor-unit integers and keep discrepancies separate from source totals. Preserve one findings row per admitted source record. A comparison uses a persisted reciprocal pair, and a previous decision link uses a claim at the run’s pinned purpose revision. Current evidence checks run for the bounded list page or a single match. They leave the original decision and claims intact. [Phase 4.6.2 verification](PHASE-4.6.2-STATUS.md)
 
+## D047 · Install the reviewed structural finding INSERT guard
+
+Replace the immediate finding guard through a reversible migration using the reviewed PostgreSQL definitions. A zero- or one-sample INSERT can establish the same proof through one scoped lookup that retains the run row lock. Misses continue through the original ordered checks. The measured improvement requires no trigger replacement or data rewrite and preserves validation for attempted conflict-suppressed inserts. Use the existing engine and worker contract across the migration and its rollback. [Phase 4.7.2A integration](PHASE-4.7.2A-STATUS.md#approved-finding-guard-integration)
+
 ## Open questions by phase
 
 | Resolve by                          | Question                                                                                                                                     | Why it matters                                                                                                                                                                              |

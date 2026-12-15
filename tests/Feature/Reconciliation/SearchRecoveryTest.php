@@ -6,7 +6,9 @@ use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Reconciliation\Actions\AdvanceMatching;
 use App\Modules\Reconciliation\Actions\LoadRunInputs;
 use App\Modules\Reconciliation\Execution\DispatchReconciliation;
+use App\Modules\Reconciliation\Execution\ExecutionClaimLost;
 use App\Modules\Reconciliation\Execution\ExecutionFailure;
+use App\Modules\Reconciliation\Execution\ExecutionLifecycle;
 use App\Modules\Reconciliation\Execution\ExecutionState;
 use App\Modules\Reconciliation\Queries\FinancialResults;
 use App\Modules\Reconciliation\Queries\RunDetails;
@@ -93,6 +95,49 @@ it('retries a blocked candidate probe from its original durable checkpoint and s
             'admitted' => 2, 'accepted' => 2, 'accepted_minor' => '1000', 'unresolved' => 0,
         ]);
     }
+});
+
+it('rolls back inserted findings and their cursor when the search lease expires before commit', function (): void {
+    $fixture = ApplyFixture::pair(2);
+    $run = admitAtStructuralSearch($fixture);
+    $claim = Execution::claim($fixture, Execution::reserve($run));
+    $progress = Execution::execution($run)->progress;
+    $page = app(ExecutionLifecycle::class)->page($claim);
+    $search = app(AdvanceMatching::class);
+
+    DB::unprepared(<<<'SQL'
+        CREATE FUNCTION pg_temp.slow_search_checkpoint() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN PERFORM pg_sleep(1.8); RETURN NEW; END; $$;
+        CREATE TRIGGER slow_search_checkpoint AFTER UPDATE ON reconciliation_runs
+        FOR EACH ROW WHEN (NEW.searched_left > OLD.searched_left)
+        EXECUTE FUNCTION pg_temp.slow_search_checkpoint();
+        SQL);
+    try {
+        Execution::lease($run, 1.4);
+        expect(fn () => $fixture->asMember(fn () => $search->execute($fixture->actor, $run->id, $page)))
+            ->toThrow(PDOException::class, 'lease expired before commit');
+    } finally {
+        DB::statement('DROP TRIGGER slow_search_checkpoint ON reconciliation_runs');
+    }
+
+    expect(Execution::execution($run)->progress)->toBe($progress)
+        ->and(DB::table('reconciliation_runs')->where('id', $run->id)->value('searched_left'))->toBe(0)
+        ->and(DB::table('reconciliation_run_findings')->count())->toBe(0)
+        ->and(DB::table('reconciliation_matches')->count())->toBe(0);
+
+    expect(app(DispatchReconciliation::class)->dispatch($run->organizationId, $run->id, $claim->revision))->toBeFalse()
+        ->and(Execution::execution($run)->state)->toBe(ExecutionState::Pending)
+        ->and(Execution::execution($run)->failure)->toBe(ExecutionFailure::WorkerInterrupted);
+    Execution::pendingDue($run);
+    $replacement = Execution::reserve($run);
+    expect(fn () => $fixture->asMember(fn () => $search->execute($fixture->actor, $run->id, $page)))
+        ->toThrow(ExecutionClaimLost::class);
+    Execution::deliver($replacement);
+
+    expect(Execution::execution($run)->state)->toBe(ExecutionState::Completed)
+        ->and(DB::table('reconciliation_run_findings')->count())->toBe(4)
+        ->and(DB::table('reconciliation_matches')->count())->toBe(2)
+        ->and(DB::table('reconciliation_match_participants')->count())->toBe(4);
 });
 
 it('preserves query timeout classification and exhausts three unchanged search attempts', function (): void {

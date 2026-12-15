@@ -27,6 +27,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
+use Tests\Fixtures\Reconciliation\ApplyFixture;
 use Tests\Fixtures\Reconciliation\RunFixture;
 use Tests\Fixtures\Transactions\PersistenceFixture;
 
@@ -432,28 +433,118 @@ it('serializes competing processors on the exact next durable page', function ()
     }
 });
 
-it('rejects foreign samples, later publications and cross-run finding substitution directly in PostgreSQL', function (): void {
-    $fixture = RunFixture::create(stableRight: true);
-    $other = RunFixture::create(stableRight: true);
-    $fixture->publish($fixture->left->prepare("2026-09-17,10,USD,L,Key,,,,,,C\n"));
-    $fixture->publish($fixture->right->prepare("2026-09-17,10,USD,R,Key,,,,,,C\n"));
-    $other->publish($other->left->prepare("2026-09-17,10,USD,Other,Key,,,,,,C\n"));
+function phase43StructuralFinding(RunFixture $fixture, RunDetails $run, int $anchor, int $position, ?int $sample): array
+{
+    return [
+        'organization_id' => $run->organizationId,
+        'run_id' => $run->id,
+        'transaction_id' => $anchor,
+        'side' => 'left',
+        'position' => $position,
+        'opposite_source_id' => $fixture->right->fixture->source->id,
+        'search_state' => 'complete',
+        'degree' => $sample === null ? 0 : 1,
+        'sample_ids' => $sample === null ? '{}' : '{'.$sample.'}',
+        'blockers' => 0,
+    ];
+}
+
+it('validates every attempted structural finding and preserves the exact durable checkpoint', function (): void {
+    $fixture = ApplyFixture::pair(2);
+    $other = ApplyFixture::pair();
     $run = phase43Load($fixture);
     $foreignRun = phase43Load($other);
-    $fixture->publish($fixture->right->prepare("2026-09-17,10,USD,New,Key,,,,,,C\n"));
+    $fixture->publish($fixture->right->prepare("2026-09-17,5,USD,Later,K1,,,,,,C\n"));
     $fixture->asMember(fn () => app(AdvanceMatching::class)->execute($fixture->actor, $run->id));
-    $canonicals = DB::table('financial_transactions')->pluck('id', 'stable_external_id')->all();
-    $row = ['organization_id' => $fixture->organizationId, 'run_id' => $run->id, 'transaction_id' => $canonicals['L'],
-        'side' => 'left', 'position' => 1, 'opposite_source_id' => $fixture->right->fixture->source->id,
-        'search_state' => 'complete', 'degree' => 1, 'blockers' => 0];
+
+    $canonicals = DB::table('financial_transactions')->where('organization_id', $fixture->organizationId)
+        ->pluck('id', 'stable_external_id');
+    $foreignSample = DB::table('financial_transactions')->where('organization_id', $other->organizationId)
+        ->where('stable_external_id', 'R1')->value('id');
+    $first = phase43StructuralFinding($fixture, $run, $canonicals['L1'], 1, $canonicals['R1']);
+    $second = phase43StructuralFinding($fixture, $run, $canonicals['L2'], 2, $canonicals['R2']);
+    $future = '{'.$canonicals['Later'].'}';
+    $insert = static fn (array $rows): bool => DB::table('reconciliation_run_findings')->insert($rows);
+    $invalidStructural = 'Invalid structural finding';
+    $wrongSide = 'Reconciliation finding does not match the captured side';
+
     foreach ([
-        [...$row, 'sample_ids' => '{'.$canonicals['Other'].'}'],
-        [...$row, 'sample_ids' => '{'.$canonicals['New'].'}'],
-        [...$row, 'run_id' => $foreignRun->id, 'sample_ids' => '{'.$canonicals['R'].'}'],
-        [...$row, 'sample_ids' => '{'.$canonicals['R'].'}'],
-    ] as $invalid) {
-        expect(fn () => DB::table('reconciliation_run_findings')->insert($invalid))->toThrow(QueryException::class);
+        ['P0002', null, fn () => $insert([$first, [...$second, 'organization_id' => $other->organizationId]])],
+        ['P0002', null, fn () => $insert([[...$first, 'run_id' => $foreignRun->id, 'organization_id' => $other->organizationId]])],
+        ['23514', $wrongSide, fn () => $insert([[...$first, 'side' => 'right']])],
+        ['23514', $wrongSide, fn () => $insert([[...$first, 'opposite_source_id' => $fixture->left->fixture->source->id]])],
+        ['23514', $invalidStructural, fn () => $insert([[...$first, 'sample_ids' => '{'.$foreignSample.'}']])],
+        ['23514', $invalidStructural, fn () => $insert([$first, [...$second, 'sample_ids' => $future]])],
+        ['23514', $invalidStructural, fn () => $insert([[...$first, 'position' => 65]])],
+        ['23514', $invalidStructural, fn () => $insert([[...$first, 'degree' => 2, 'sample_ids' => '{'.$canonicals['R1'].','.$canonicals['R1'].'}']])],
+        ['23514', 'check constraint', fn () => $insert([[...$first, 'degree' => 0]])],
+        ['23514', 'check constraint', fn () => $insert([[...$first, 'search_state' => 'overflow']])],
+        ['23505', null, fn () => $insert([$first, $first])],
+        ['23514', $invalidStructural, function () use ($insert, $first, $future): void {
+            $insert([$first]);
+            DB::table('reconciliation_run_findings')->insertOrIgnore([...$first, 'sample_ids' => $future]);
+        }],
+        ['23514', 'not the next exact input prefix', function () use ($insert, $run, $second): void {
+            $insert([$second]);
+            DB::table('reconciliation_runs')->where('id', $run->id)->update(['searched_left' => 2]);
+        }],
+        ['23514', 'requires a durable checkpoint', function () use ($insert, $first, $second): void {
+            $insert([$first, $second]);
+            DB::statement('SET CONSTRAINTS reconciliation_finding_checkpoint IMMEDIATE');
+        }],
+    ] as [$state, $message, $operation]) {
+        try {
+            DB::transaction($operation);
+            $this->fail("Expected PostgreSQL to reject the attempted write with SQLSTATE {$state}.");
+        } catch (QueryException $failure) {
+            expect($failure->errorInfo[0])->toBe($state);
+            if ($message !== null) {
+                expect($failure->errorInfo[2])->toContain($message);
+            }
+        }
+        expect(DB::table('reconciliation_run_findings')->count())->toBe(0)
+            ->and(DB::table('reconciliation_runs')->where('id', $run->id)->value('searched_left'))->toBe(0)
+            ->and(DB::table('reconciliation_matches')->count())->toBe(0);
     }
-    expect(DB::table('reconciliation_run_findings')->count())->toBe(0)
-        ->and(phase43Evaluate($fixture, $run)->matchingStage)->toBe(MatchingStage::Evaluated);
+    expect(phase43Evaluate($fixture, $run)->matchingStage)->toBe(MatchingStage::Evaluated);
+});
+
+it('commits exact structural finding pages across tenants and overlapping runs in the same statement', function (): void {
+    $fixture = ApplyFixture::pair(2);
+    $other = ApplyFixture::pair();
+    $first = phase43Load($fixture);
+    $overlap = phase43Load($fixture);
+    $foreign = phase43Load($other);
+    foreach ([[$fixture, $first], [$fixture, $overlap], [$other, $foreign]] as [$owner, $run]) {
+        $owner->asMember(fn () => app(AdvanceMatching::class)->execute($owner->actor, $run->id));
+    }
+
+    $local = DB::table('financial_transactions')->where('organization_id', $fixture->organizationId)
+        ->pluck('id', 'stable_external_id');
+    $remote = DB::table('financial_transactions')->where('organization_id', $other->organizationId)
+        ->pluck('id', 'stable_external_id');
+    DB::transaction(function () use ($fixture, $other, $first, $overlap, $foreign, $local, $remote): void {
+        DB::table('reconciliation_run_findings')->insert([
+            phase43StructuralFinding($fixture, $first, $local['L1'], 1, $local['R1']),
+            [...phase43StructuralFinding($other, $foreign, $remote['L1'], 1, $remote['R1']),
+                'sample_ids' => '[2:2]={'.$remote['R1'].'}'],
+            phase43StructuralFinding($fixture, $overlap, $local['L2'], 2, $local['R2']),
+            phase43StructuralFinding($fixture, $first, $local['L2'], 2, $local['R2']),
+            phase43StructuralFinding($fixture, $overlap, $local['L1'], 1, null),
+        ]);
+        DB::table('reconciliation_runs')->whereIn('id', [$first->id, $overlap->id])->update(['searched_left' => 2]);
+        DB::table('reconciliation_runs')->where('id', $foreign->id)->update(['searched_left' => 1]);
+    });
+
+    expect(DB::table('reconciliation_runs')->orderBy('id')->pluck('searched_left', 'id')->all())
+        ->toBe([$first->id => 2, $overlap->id => 2, $foreign->id => 1]);
+    expect(DB::table('reconciliation_run_findings')->orderBy('run_id')->orderBy('position')
+        ->get(['run_id', 'transaction_id', 'sample_ids', 'sole_transaction_id'])
+        ->map(static fn (object $row): array => array_values((array) $row))->all())->toBe([
+            [$first->id, $local['L1'], '{'.$local['R1'].'}', $local['R1']],
+            [$first->id, $local['L2'], '{'.$local['R2'].'}', $local['R2']],
+            [$overlap->id, $local['L1'], '{}', null],
+            [$overlap->id, $local['L2'], '{'.$local['R2'].'}', $local['R2']],
+            [$foreign->id, $remote['L1'], '[2:2]={'.$remote['R1'].'}', null],
+        ]);
 });
