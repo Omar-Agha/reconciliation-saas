@@ -12,6 +12,7 @@ require getcwd().'/vendor/autoload.php';
 $app = require getcwd().'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 require __DIR__.'/target.php';
+require __DIR__.'/reciprocal-lookup.php';
 
 $fixture = ApplyFixture::pair(131);
 $run = ApplyFixture::evaluated($fixture);
@@ -36,18 +37,32 @@ $classify = static function (string $sql): string {
 $record = false;
 $explain = false;
 $nested = false;
+$captureProposal = in_array('--capture-proposal', $argv, true);
+$compareBatch = in_array('--compare-batch', $argv, true);
+$proposal = [];
 $statements = $plans = [];
 DB::connection()->beforeExecuting(static function (string $sql, array $bindings, Connection $connection) use (
-    &$explain, &$nested, &$plans, $classify,
+    &$explain, &$nested, &$plans, &$proposal, $classify, $captureProposal, $compareBatch,
 ): void {
     if (! $explain || $nested || ($operation = $classify($sql)) === 'other') {
         return;
+    }
+    if ($captureProposal && $operation === 'proposal') {
+        $proposal = ['sql' => $sql, 'bindings' => $bindings];
     }
     $nested = true;
     $connection->beginTransaction();
     try {
         $plan = $connection->selectOne('EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) '.$sql, $bindings);
         $plans[$operation] = json_decode($plan->{'QUERY PLAN'}, true, flags: JSON_THROW_ON_ERROR)[0];
+        if ($compareBatch && $operation === 'proposal') {
+            $batch = exactReciprocalLookup($sql, 'batch');
+            $plan = $connection->selectOne('EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) '.$batch, $bindings);
+            $plans['proposal_batch'] = json_decode($plan->{'QUERY PLAN'}, true, flags: JSON_THROW_ON_ERROR)[0];
+            if (serialize($connection->select($sql, $bindings)) !== serialize($connection->select($batch, $bindings))) {
+                throw new RuntimeException('Proposal SQL did not return identical ordered endpoint rows in Apply.');
+            }
+        }
     } finally {
         $connection->rollBack();
         $nested = false;
@@ -64,7 +79,7 @@ foreach ([0 => 'early', 96 => 'deep'] as $position => $page) {
         ApplyFixture::step($fixture, $run);
     }
     for ($sample = -1; $sample <= 8; $sample++) {
-        $statements = $plans = [];
+        $statements = $plans = $proposal = [];
         $explain = $sample === 8;
         DB::beginTransaction();
         try {
@@ -82,7 +97,7 @@ foreach ([0 => 'early', 96 => 'deep'] as $position => $page) {
                 echo json_encode([
                     'page' => $page, 'sample' => $sample, 'action_ms' => ($action - $start) / 1e6,
                     'deferred_ms' => ($constraints - $action) / 1e6, 'statements' => $statements, 'plans' => $plans,
-                ], JSON_THROW_ON_ERROR).PHP_EOL;
+                ] + ($proposal === [] ? [] : ['proposal_query' => $proposal]), JSON_THROW_ON_ERROR).PHP_EOL;
             }
         } finally {
             $record = $explain = false;

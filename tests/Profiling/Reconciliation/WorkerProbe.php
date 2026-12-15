@@ -32,6 +32,8 @@ final class WorkerProbe extends ServiceProvider
 
     private array $sampleCounts = [];
 
+    private ?int $applyPosition = null;
+
     public function boot(): void
     {
         require __DIR__.'/target.php';
@@ -65,6 +67,7 @@ final class WorkerProbe extends ServiceProvider
                 $this->queries = [];
                 $this->lockAcquiredAt = [];
                 $this->workerPage = false;
+                $this->applyPosition = null;
             }
         });
         DB::listen($this->query(...));
@@ -119,6 +122,12 @@ final class WorkerProbe extends ServiceProvider
         if (in_array($label, ['source_lock', 'purpose_lock', 'run_lock'], true)) {
             $this->lockAcquiredAt[$label] = $this->lastQuery;
         }
+        if ($label === 'proposal_read') {
+            $this->applyPosition = (int) $event->bindings[3];
+        }
+        if ($label === 'checkpoint' && $this->applyPosition !== null && getenv('AUDIT472B_TRACE_COMMIT') === '1') {
+            $this->traceApplyCommit($event);
+        }
         if (in_array($label, ['historical_inputs', 'candidate_probe', 'proposal_read', 'live_evidence', 'current_claims'], true)
             && (str_starts_with($sql, 'select ') || str_starts_with($sql, 'with '))) {
             $key = $this->run.':'.$label;
@@ -127,6 +136,27 @@ final class WorkerProbe extends ServiceProvider
                 $this->write('sample', ['label' => $label, 'ordinal' => $seen, 'sql' => $event->sql, 'bindings' => $event->bindings]);
             }
         }
+    }
+
+    private function traceApplyCommit(QueryExecuted $event): void
+    {
+        // Sample actual COMMIT on early and later pages, including submillisecond checks.
+        if ($this->applyPosition !== 32 && $this->applyPosition % 512 !== 0) {
+            return;
+        }
+        $pdo = $event->connection->getPdo();
+        $stats = $pdo->query(<<<'SQL'
+            SELECT clock_timestamp() AS recorded_at, pg_backend_pid() AS backend,
+                   s.n_live_tup, s.n_mod_since_analyze, s.last_analyze, s.last_autoanalyze,
+                   c.reltuples, c.relpages,
+                   (SELECT json_object_agg(attname, json_build_object('distinct', n_distinct, 'mcv_frequencies', most_common_freqs))
+                    FROM pg_stats WHERE schemaname = 'public' AND tablename = 'audit_events'
+                      AND attname IN ('actor_user_id', 'action', 'target_id')) AS columns
+            FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid
+            WHERE s.relid = 'audit_events'::regclass
+            SQL)->fetch(PDO::FETCH_ASSOC);
+        $this->write('deferred_plan_sample', ['through' => $this->applyPosition, 'audit_stats' => $stats]);
+        $pdo->exec("SET LOCAL auto_explain.log_min_duration = '0ms'");
     }
 
     private function write(string $event, array $data): void

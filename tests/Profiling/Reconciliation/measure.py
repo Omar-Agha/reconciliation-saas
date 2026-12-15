@@ -11,6 +11,9 @@ import time
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("fixture", type=Path)
 parser.add_argument("--dispatch-now", action="store_true", help="Run the normal due sweep immediately after service startup")
+reciprocal = parser.add_mutually_exclusive_group()
+reciprocal.add_argument("--exact-reciprocal", dest="reciprocal", action="store_const", const="join", help="Load the isolated exact-key join prototype")
+reciprocal.add_argument("--batch-reciprocal", dest="reciprocal", action="store_const", const="batch", help="Load the isolated batch proof lookup prototype")
 args = parser.parse_args()
 fixture = json.loads(args.fixture.read_text())
 run_id = int(fixture["run"])
@@ -47,6 +50,15 @@ for line, port, internal_port in zip(binding, ["54711", "54712"], ["5432", "6379
         raise ValueError("Benchmark requires its own labelled database and broker containers")
 
 runtime = storage / "runtime"
+profiling = root / "tests/Profiling/Reconciliation"
+if args.reciprocal:
+    checkpoint = subprocess.check_output([
+        "docker", "inspect", "--format", '{{index .Config.Labels "reconciliation.checkpoint"}}',
+        "reconciliation-audit471-pg", "reconciliation-audit471-redis",
+    ], text=True).splitlines()
+    if checkpoint != ["472b1", "472b1"] or runtime.exists():
+        raise ValueError("Prototype requires a fresh Phase 4.7.2B.1 runtime and services")
+
 if not runtime.exists():
     runtime.mkdir()
     for entry in ["app", "config", "database", "resources", "routes", "vendor"]:
@@ -57,7 +69,13 @@ if not runtime.exists():
         shutil.copy(root / "bootstrap" / entry, runtime / "bootstrap" / entry)
     (runtime / "bootstrap" / "cache").mkdir()
     providers = runtime / "bootstrap" / "providers.php"
-    providers.write_text(providers.read_text().replace("return [", f"require {str(root / 'tests/Profiling/Reconciliation/WorkerProbe.php')!r};\n\nreturn [\n    WorkerProbe::class,"))
+    setup = f"require {str(profiling / 'WorkerProbe.php')!r};\n"
+    if args.reciprocal:
+        prototype = runtime / "bootstrap" / "ProposalPage.php"
+        with (root / "app/Modules/Reconciliation/Financial/ProposalPage.php").open("rb") as source, prototype.open("xb") as output_file:
+            subprocess.run(["php", profiling / "reciprocal-lookup.php", args.reciprocal], stdin=source, stdout=output_file, check=True)
+        setup += f"require {str(prototype)!r};\n"
+    providers.write_text(providers.read_text().replace("return [", f"{setup}\nreturn [\n    WorkerProbe::class,"))
 if (runtime / ".env").exists():
     raise ValueError("Unexpected .env in the disposable runtime")
 

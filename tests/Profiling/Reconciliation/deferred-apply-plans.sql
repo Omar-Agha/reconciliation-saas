@@ -1,6 +1,7 @@
 -- Disposable read-only diagnostic for the financial match constraint's witness checks.
 -- Invoke with psql -v opened_revision=1 (or a populated deep revision).
-BEGIN READ ONLY;
+-- Also pass -v exact_audit_key=1 to evaluate the isolated audit witness candidate.
+BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SET LOCAL statement_timeout = '3s';
 
 SELECT organization_id, id AS match_id, purpose_code, opened_revision, run_id,
@@ -22,9 +23,17 @@ PREPARE audit_commit_proof(bigint,bigint,text,bigint,bigint,bigint,bigint,bigint
         WHERE (f.organization_id,f.run_id,f.transaction_id) = ($1,$5,$6)
           AND f.applied_match_id = $2 AND f.position <= r.applied_left
     ) OR NOT EXISTS (
+\if :{?exact_audit_key}
+        WITH witness AS MATERIALIZED (
+            SELECT a.actor_user_id, a.target_type, a.metadata FROM audit_events a
+            WHERE a.organization_id = $1 AND a.action = 'reconciliation.match.accepted' AND a.target_id = $2::text
+        )
+        SELECT 1 FROM witness a WHERE
+\else
         SELECT 1 FROM audit_events a
-        WHERE a.organization_id = $1 AND a.action = 'reconciliation.match.accepted' AND a.target_id = $2::text
-          AND a.actor_user_id = $8
+        WHERE a.organization_id = $1 AND a.action = 'reconciliation.match.accepted' AND a.target_id = $2::text AND
+\endif
+          a.actor_user_id = $8
           AND a.target_type = concat_ws(chr(92),'App','Modules','Reconciliation','Models','ReconciliationMatch')
           AND a.metadata @> jsonb_build_object('run_id',$5,'purpose_code',$3,'left_transaction_id',$6,
               'right_transaction_id',$7,'allocation_revision',$4,'configuration_version_id',$9,
@@ -39,6 +48,9 @@ EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS)
 SET LOCAL plan_cache_mode = force_generic_plan;
 EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS)
     EXECUTE audit_commit_proof(:organization_id,:match_id,:'purpose_code',:opened_revision,:run_id,:left_transaction_id,
+        :right_transaction_id,:actor_user_id,:configuration_version_id,:strategy_version,:engine_version);
+
+EXECUTE audit_commit_proof(:organization_id,:match_id,:'purpose_code',:opened_revision,:run_id,:left_transaction_id,
         :right_transaction_id,:actor_user_id,:configuration_version_id,:strategy_version,:engine_version);
 
 ROLLBACK;
