@@ -7,6 +7,9 @@
     $allocated = Display::amount($decision->amountMinor, $decision->scale, $decision->currency);
 @endphp
 <x-filament-panels::page>
+    @if ($mayReview)
+        @include('filament.customer.exceptions.intake')
+    @endif
     <x-filament::section :heading="__('reconciliation.accepted_decision')">
         <div style="display:grid;gap:0.75rem">
             <div><x-filament::badge color="success">{{ __('reconciliation.accepted_status') }}</x-filament::badge></div>

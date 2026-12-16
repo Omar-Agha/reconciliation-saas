@@ -30,6 +30,7 @@ enum AuditAction: string
     case ReconciliationApplyStarted = 'reconciliation.run.apply_started';
     case ReconciliationRunCancelled = 'reconciliation.run.cancelled';
     case ReconciliationMatchAccepted = 'reconciliation.match.accepted';
+    case ExceptionActivity = 'exception.activity';
     case ReconciliationRunCompleted = 'reconciliation.run.completed';
     case ReconciliationRunRetried = 'reconciliation.run.retried';
     case ReconciliationRunAdopted = 'reconciliation.run.adopted';
@@ -86,6 +87,7 @@ enum AuditAction: string
                 'run_id', 'purpose_code', 'left_transaction_id', 'right_transaction_id', 'allocation_revision',
                 'configuration_version_id', 'strategy_version', 'engine_version', 'membership_id', 'role', 'outcome',
             ],
+            self::ExceptionActivity => ['case_id', 'occurrence_id', 'version', 'operation', 'membership_id', 'role', 'reason_code', 'run_id', 'match_id'],
             self::ReconciliationRunCompleted => ['purpose_code', 'left_count', 'right_count', 'accepted_count', 'withheld_count', 'membership_id', 'role'],
             self::ReconciliationRunRetried, self::ReconciliationRunAdopted => [
                 'purpose_code', 'previous_actor_id', 'previous_membership_id', 'actor_id', 'membership_id', 'role', 'revision', 'previous_failure',

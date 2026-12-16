@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Customer\Reconciliation\Pages;
 
 use App\Filament\Customer\CustomerAccess;
+use App\Filament\Customer\Exceptions\ReviewForm;
 use App\Filament\Customer\Reconciliation\Display;
+use App\Filament\Customer\Resources\ExceptionCaseResource;
 use App\Filament\Customer\Resources\ReconciliationMatchResource;
 use App\Models\User;
+use App\Modules\Exceptions\CaseQueries;
+use App\Modules\Exceptions\ReviewCases;
 use App\Modules\Reconciliation\Models\ReconciliationMatch;
 use App\Modules\Reconciliation\Queries\CustomerFindings;
 use App\Modules\Reconciliation\Queries\FinancialResults;
@@ -15,6 +19,7 @@ use App\Modules\Reconciliation\Queries\ReconciliationDecision;
 use App\Modules\Reconciliation\Queries\Runs;
 use App\Modules\Transactions\Queries\CustomerTransactionCatalog;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
 
 final class ViewReconciliationMatch extends ViewRecord
@@ -41,7 +46,13 @@ final class ViewReconciliationMatch extends ViewRecord
             abort_unless($decision !== null && $decision->id === $id, 404);
             $inputs = app(CustomerFindings::class)->participants($actor, $record->run_id, $decision->left, $decision->right);
 
-            return ['decision' => $decision, 'left' => $inputs[$decision->left], 'right' => $inputs[$decision->right],
+            $mayReview = ExceptionCaseResource::canViewAny();
+            $reviewCase = $mayReview ? app(CaseQueries::class)->findForMatch($actor, $id) : null;
+            $related = $mayReview ? app(CaseQueries::class)->related($actor, app(Runs::class)->find($actor, $record->run_id),
+                [$decision->left, $decision->right], $reviewCase?->id)->limit(5)->get()->all() : [];
+
+            return ['reviewCase' => $reviewCase, 'relatedReviews' => $related,
+                'mayReview' => $mayReview, 'decision' => $decision, 'left' => $inputs[$decision->left], 'right' => $inputs[$decision->right],
                 'leftName' => $record->getAttribute('left_name'), 'rightName' => $record->getAttribute('right_name'),
                 'configurationName' => $record->getAttribute('configuration_name'),
                 'purpose' => $record->getAttribute('purpose_code'),
@@ -51,5 +62,20 @@ final class ViewReconciliationMatch extends ViewRecord
                 'actorName' => User::query()->whereKey($decision->actorId)->value('name'),
                 'policy' => app(Runs::class)->policyVersion($actor, $record->run_id)];
         });
+    }
+
+    public function investigateAction(): Action
+    {
+        $id = (int) $this->getRecord()->getKey();
+
+        return Action::make('investigate')->label(__('exceptions.review_match'))->visible(fn () => ExceptionCaseResource::canViewAny())
+            ->schema([ReviewForm::intent(fn (User $actor): array => ['match', $id, app(CaseQueries::class)->findForMatch($actor, $id)?->version])])
+            ->action(function (array $data, Action $action) use ($id): void {
+                ReviewForm::submit($data['intent'], $action, function (User $actor, int $member, string $uuid, array $context) use ($id): array {
+                    abort_unless($context[0] === 'match' && $context[1] === $id, 403);
+
+                    return app(ReviewCases::class)->match($actor, $member, $uuid, $id, $context[2] === null ? null : (int) $context[2]);
+                });
+            });
     }
 }

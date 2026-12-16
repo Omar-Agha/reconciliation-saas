@@ -42,7 +42,7 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 5 — Exception management and manual reconciliation
 
-**Phase 5.0 is proposed for architectural review.** The [exception workflow](EXCEPTIONS.md), [financial contracts](PHASE-5-ARCHITECTURE.md) and [approval decisions](DECISIONS.md#d049--phase-50-exception-management-and-manual-reconciliation) define the proposed MVP. See the [checkpoint plan](PHASE-5-ROADMAP.md) and [design handoff](PHASE-5.0-STATUS.md). Phase 5.1 requires explicit approval.
+**Phase 5.0 is architecturally approved at `3a34015`.** The [exception workflow](EXCEPTIONS.md), [financial contracts](PHASE-5-ARCHITECTURE.md) and [approval decisions](DECISIONS.md#d049--phase-50-exception-management-and-manual-reconciliation) define the proposed MVP. See the [checkpoint plan](PHASE-5-ROADMAP.md) and [design handoff](PHASE-5.0-STATUS.md). Phase 5.1 investigation is authorized. [Implementation record](PHASE-5.1-STATUS.md).
 
 - Authorized reviewers can inspect source evidence, investigate unmatched and ambiguous records, record reasons and notes, and confirm or reject eligible proposals. They can create eligible full one-to-one manual matches and resolve or classify exceptions.
 - An authorized reversal restores available amounts and retains the original match, its evidence, and a linked reversal record. Tests exercise decision and reversal permissions, atomicity, and conflicting operations.

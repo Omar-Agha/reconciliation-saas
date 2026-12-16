@@ -377,6 +377,8 @@ it('migrates populated revision-zero history atomically and refuses a rollback a
     $run = ApplyFixture::evaluated($fixture);
     $migration = require database_path('migrations/2026_12_12_001600_commit_reconciliation_decisions.php');
     $execution = require database_path('migrations/2026_12_12_001700_queue_reconciliation_runs.php');
+    $exceptions = require database_path('migrations/2026_12_16_002000_create_exception_investigation.php');
+    DB::transaction($exceptions->down(...));
     DB::transaction($execution->down(...));
     DB::transaction($migration->down(...));
     $fingerprint = static function (): string {
@@ -432,6 +434,7 @@ it('migrates populated revision-zero history atomically and refuses a rollback a
             ->and(DB::table('reconciliation_match_participants')->count())->toBe(2);
     } finally {
         DB::transaction($execution->up(...));
+        DB::transaction($exceptions->up(...));
     }
 });
 

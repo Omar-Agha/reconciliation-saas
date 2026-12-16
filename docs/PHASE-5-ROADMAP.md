@@ -1,6 +1,6 @@
 # Phase 5 implementation roadmap
 
-**Stop at 5.0 for architectural review.** Phase 4 development closure is approved at `979eb5a`. [D049 decisions 5A–5F](DECISIONS.md#d049--phase-50-exception-management-and-manual-reconciliation) need disposition and Phase 5.1 needs explicit authorization. Follow the [engineering workflow](ENGINEERING-WORKFLOW.md). The following checkpoints are proposals, with no implementation in 5.0.
+**Phase 5.1 investigation is authorized.** The architecture and [D049 decisions 5A–5F](DECISIONS.md#d049--phase-50-exception-management-and-manual-reconciliation) were approved at `3a34015`. See the [implementation record](PHASE-5.1-STATUS.md) and [engineering workflow](ENGINEERING-WORKFLOW.md). Stop before Phase 5.2.
 
 ## Checkpoints
 

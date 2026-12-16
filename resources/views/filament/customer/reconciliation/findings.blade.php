@@ -37,6 +37,9 @@
         </form>
         @if ($details !== null)
             @include('filament.customer.reconciliation.finding-detail')
+            @if ($reviewable)
+                @include('filament.customer.exceptions.intake')
+            @endif
         @endif
         <x-filament::section :heading="$sourceName">
             @if ($findings->isEmpty())
@@ -84,6 +87,11 @@
                                         <x-filament::link :href="request()->fullUrlWithQuery(['finding' => $result->transaction_id])"><x-filament::badge :color="Display::outcomeColor($result->outcome)">
                                             <span style="text-decoration:underline;text-underline-offset:0.15em">{{ __('reconciliation.outcomes.' . $result->outcome) }}</span>
                                         </x-filament::badge></x-filament::link>
+                                        @if (isset($reviews[$result->transaction_id]))
+                                            <div>{{ __($reviews[$result->transaction_id]->status === \App\Modules\Exceptions\CaseStatus::Resolved ? 'exceptions.previously_resolved' : 'exceptions.continue') }}</div>
+                                        @elseif ($mayReview && in_array($result->outcome, ['unmatched', 'ambiguous', 'search_incomplete', 'ineligible', 'discrepancy', 'eligibility_changed', 'required_reference_changed', 'allocation_unavailable'], true))
+                                            <div>{{ __('exceptions.unopened') }}</div>
+                                        @endif
                                         @if ($result->previous_match_id)
                                             <div><x-filament::link :href="ReconciliationMatchResource::getUrl('view', ['record' => $result->previous_match_id])">{{ __('reconciliation.previous_match_link') }}</x-filament::link></div>
                                         @endif

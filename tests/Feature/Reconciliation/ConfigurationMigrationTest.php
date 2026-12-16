@@ -20,6 +20,8 @@ it('applies and rolls back additively against populated published evidence and r
     $findings = require database_path('migrations/2026_12_12_001500_create_reconciliation_findings.php');
     $financial = require database_path('migrations/2026_12_12_001600_commit_reconciliation_decisions.php');
     $execution = require database_path('migrations/2026_12_12_001700_queue_reconciliation_runs.php');
+    $exceptions = require database_path('migrations/2026_12_16_002000_create_exception_investigation.php');
+    DB::transaction($exceptions->down(...));
     DB::transaction($execution->down(...));
     DB::transaction($financial->down(...));
     DB::transaction($findings->down(...));
@@ -88,5 +90,6 @@ it('applies and rolls back additively against populated published evidence and r
         DB::transaction($findings->up(...));
         DB::transaction($financial->up(...));
         DB::transaction($execution->up(...));
+        DB::transaction($exceptions->up(...));
     }
 });
