@@ -1,4 +1,6 @@
-# Phase 4.7.2B.1 Apply investigation
+# Phase 4.7.2B Apply investigation
+
+## Phase 4.7.2B.1 Apply profile
 
 Approved baseline `e644068799c1685fc5c6d4430ac44dd134a5ff42`. The slow deferred check reproduced in live Apply. Its audit witness repeatedly scanned the accepting actor’s history. The reciprocal join prototype returned identical evidence and used the same exact-key access in the representative run. [Checkpoint](PHASE-4.7.2B-STATUS.md) · [Prior Apply evidence](PHASE-4.7.2A-APPLY-PROFILING.md)
 
@@ -60,10 +62,60 @@ For reproduction, use fresh services labelled `reconciliation.checkpoint=472b1` 
 
 The private desktop evidence folder `apply-472b1.DoRz2n` retains raw plans, statement statistics, Horizon and transaction traces, read-only replay samples, digest comparisons, command output streams and exit statuses. `baseline-capture` and `baseline-traced` hold the two nested captures. The uninstrumented runs are `baseline-clean`, `reciprocal-clean` and `reciprocal-batch-clean`. The `small-` directories hold the 131-pair diagnostics and the `pest-` directories hold focused integrity checks. The first sandboxed migration attempt could not open the isolated loopback socket. It succeeded with local Docker access. A batch read-only replay initially used a path absent from the controller runtime and passed on retry with the diagnostic’s absolute path.
 
-## Architectural review
+## Phase 4.7.2B.1 architectural review
 
 Prioritize the deferred audit witness alone. The read-only materialized form is a starting point for the next checkpoint. Require an actual worker COMMIT comparison that covers the no-statistics and analyzed states. Verify the three-field exact audit access, complete actor/type/metadata validation and failure rollback. Retain the same per-match deferred enforcement, exact claims, purpose revision and finding checkpoint proofs. The existing unique index supplies the intended lookup. Avoid a migration that adds indexes, a worker planner override, or an Apply-specific statistics refresh on the current evidence.
 
 Defer reciprocal production changes. The plain join makes the small-catalog path worse. The bounded batch uses fewer shared buffers and did not demonstrate a representative timing gain. Keep the bounded prefix, tenant authority, lock order, fresh eligibility and all authoritative writes in their present paths during the audit-witness checkpoint.
 
 Maximum-volume benchmarks and full regression suites remain qualification gates. This checkpoint ends at architectural review. [Phase 4.7 checkpoints](PHASE-4.7-ROADMAP.md) · [Commercial gates](PHASE-4-ROADMAP.md#retained-commercial-gates)
+
+## Phase 4.7.2B.2 deferred audit witness
+
+Approved baseline `3a8bca820f26d33f2e69ab20b1a054d137da84ce`. Controlled replays compare actual PostgreSQL COMMITs with the original deferred constraint and one candidate at a time. The selected candidate replans only the audit query for each match. It retains the original exact equality and actor, entity type and JSON containment tests. The other three proofs still use their static SQL. [Commit replay](../tests/Profiling/Reconciliation/replay-audit-witness.php) · [Candidate SQL](../tests/Profiling/Reconciliation/audit-witness-replanned.sql)
+
+### Controlled COMMIT replay
+
+Each arm used a fresh synthetic 192-pair Apply fixture with six real 32-decision page commits on the same connection. Four pages used growing same-actor and same-organization history of 0, 1,000, 4,000 and 8,000 synthetic audit rows. The missing arm had no audit catalog statistics. The stale arm used statistics collected with 21 rows. An explicit `ANALYZE audit_events` on the disposable fixture recorded 8,149 rows before the final two refreshed commits. The measurement starts just before COMMIT, after the normal page writes and history inserts. Nested plans come from `auto_explain`, which adds overhead to both arms.
+
+| Statistics at 8,000 history rows        | Baseline / candidate audit access | Baseline / candidate max rows filtered | Baseline / candidate audit hits across 32 calls | Baseline / candidate audit node median ms | Baseline / candidate COMMIT ms |
+| --------------------------------------- | --------------------------------- | -------------------------------------: | ----------------------------------------------: | ----------------------------------------: | -----------------------------: |
+| Missing                                 | Actor index / exact index         |                              8,142 / 0 |                                     12,382 / 64 |                             1.025 / 0.012 |                51.850 / 22.500 |
+| Stale                                   | Sequential scan / exact index     |                              4,148 / 0 |                                      6,110 / 64 |                             0.629 / 0.016 |                40.665 / 32.344 |
+| Refreshed, two pages per starting state | Exact index / exact index         |                                  0 / 0 |                                96 / 96 per page |                 0.011–0.012 / 0.012–0.014 |  15.092–16.372 / 23.652–31.463 |
+
+The materialized exact-key query used the organization index with missing statistics and removed up to 8,148 rows per call. The cached ordered lookup used the exact index with missing statistics and retained a sequential scan with stale statistics. Its stale scan filtered up to 8,148 rows. Replanning the ordered and equality forms both bounded access at 1,000–8,000 rows. The equality form retained the original audit SQL without adding an ordering or range condition. Its only broad plan in the controlled replay was the initial stale-statistics page, where no synthetic history existed and at most 52 rows were filtered. The refreshed replay shows the CPU cost of per-match planning when the baseline already has a good plan. [Prototype variants](../tests/Profiling/Reconciliation/audit-witness-prototype.php)
+
+### Paired 10,000-record Horizon run
+
+Both arms started from physical clones of one admitted reference fixture, used PostgreSQL 18.7 and the existing worker configuration, and ran sequentially with the same nested plan capture settings. The controller sampled submillisecond plans at selected Apply commits and otherwise logged statements taking at least 2 ms. The baseline’s 2,781 logged actor-index calls had a median audit node time of 8.737 ms, up to 3,997 rows filtered and 464,469 audit buffer hits. The candidate logged 26 early actor-index calls with a median of 0.094 ms and a maximum of 403 rows filtered. Its 523 other captured probes used `reconciliation_financial_audit_unique`, filtered zero rows and had a 0.016 ms median. The candidate still had missing audit statistics at Apply position 9,728 with an estimated 8,148 live audit rows. The observed improvement comes from preventing a small-table choice from persisting through growth. This replay still permits inexpensive broad plans early.
+
+| Metric                                      |   Baseline | Replanned exact witness |
+| ------------------------------------------- | ---------: | ----------------------: |
+| Apply transaction time                      |   63.764 s |                40.686 s |
+| Apply p95 COMMIT tail                       | 485.764 ms |               51.243 ms |
+| Deferred check SQL execution, 8,526 matches |   31.186 s |                 0.485 s |
+| Deferred check shared-buffer hits           |    610,223 |                 125,988 |
+| Whole run active time                       |  137.969 s |               117.685 s |
+
+The candidate SQL figures combine the unchanged proof statement and the separate audit statement. They measure executor work. The Apply and COMMIT figures include the per-call planning overhead, other deferred constraints and profiler costs. This is one instrumented pair. The whole run remains above the 61-second qualification target.
+
+Both arms passed the independent accounting oracle and matched all 14 durable relation digests and both original files. Each committed 8,526 exact matches, 17,052 full claims, contiguous purpose revisions through 8,526, and one completion audit. [Accounting controller](../tests/Profiling/Reconciliation/measure.py) · [Durable digest utility](../tests/Profiling/Reconciliation/durable-digests.py)
+
+### Commit integrity
+
+A guarded diagnostic altered only the second audit insert on a two-match Apply page. Baseline and selected candidate each rejected 16 cases at COMMIT with the financial commit predicate’s SQLSTATE `23514` and its own exception message. The cases covered a missing event, wrong actor, organization, action, target, type and allocation revision, and the absence of each of the nine required metadata fields. Both decisions and all four claims were present inside the transaction before COMMIT. After each failure, the full snapshots of matches, claims, purposes, findings, runs, executions and audit events matched their pre-test state. A subsequent valid retry committed exactly two matches, four claims and two acceptance audit events. [Invalid-witness diagnostic](../tests/Profiling/Reconciliation/audit-witness-integrity.php)
+
+Baseline and candidate each passed 38 focused PostgreSQL tests with 385 assertions across authoritative Apply, financial concurrency and background execution. These include stale execution authority, concurrent same-purpose claims and a lease expiring after financial writes. The candidate ran through the ordinary migration-driven Pest fixtures in an isolated runtime. [Prototype test provider](../tests/Profiling/Reconciliation/AuditWitnessPrototypeProvider.php)
+
+Moving the audit witness to its own statement keeps both reads inside the same deferred trigger and transaction. The new match is visible to the writing transaction. The existing deferred target check prevents a concurrent transaction from committing the corresponding audit before it can see the match. The existing partial unique key and audit immutability prevent a second or replaced witness. Claims, purpose revision and checkpoint retain their original proof and lock boundaries. [Audit target and immutability enforcement](../database/migrations/2026_12_12_001600_commit_reconciliation_decisions.php#L342)
+
+### Proposed migration for review
+
+Use a transactional `CREATE OR REPLACE FUNCTION` for `require_reconciliation_financial_commit` with the measured SQL as `up()` and the exact original function body as `down()`. The disposable clone rehearsal confirmed the same trigger attachment, function OID and deferrability on both sides. Restoring the original body matched the installed baseline definition and retained all 14 durable relation digests. The proposal lives in profiling SQL, outside the Laravel migration path. Approval should consider the measured refreshed-statistics planning cost and the remaining release qualification and deployment gates. [Forward SQL](../tests/Profiling/Reconciliation/audit-witness-replanned.sql) · [Rollback definition generator](../tests/Profiling/Reconciliation/audit-witness-prototype.php)
+
+### Evidence and reproduction
+
+The Phase 4.7.2B.2 artifacts are in the private desktop folder `apply-472b2.D0dPBa`. `controlled-matrix.jsonl` maps all 60 controlled COMMITs to their plans. The per-run folders retain raw PostgreSQL JSON logs, statement statistics, transaction timings, accounting checks, digests and command status. Use fresh services labelled `reconciliation.checkpoint=472b2`, configure the disposable environment from Phase 4.7.1 and enable nested `auto_explain` for the diagnostic sessions. Run `replay-audit-witness.php <variant> <missing|stale>` and `audit-witness-integrity.php <variant>` against fresh migrated fixtures. The Horizon arms clone one admitted `reference.php 10000` seed and use the existing `measure.py --dispatch-now` controller with the same commit sampling. [Isolated environment](PHASE-4.7.1-PERFORMANCE-BASELINE.md#reproduce) · [Nested log summarizer](../tests/Profiling/Reconciliation/deferred-apply-log.py)
+
+The first equality-replan attempt stopped in the SQL generator because its indentation check failed. Reusing the scratch runtime for that retry created extra checkout symlinks. Those links were removed and subsequent runtime setup required a fresh directory. The first integrity launcher stopped on a shell parse error before starting the checks. The corrected run produced the negative case logs for both arms.

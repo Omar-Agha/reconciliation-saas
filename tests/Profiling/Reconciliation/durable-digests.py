@@ -13,7 +13,7 @@ container = "reconciliation-audit471-pg"
 label = subprocess.check_output([
     "docker", "inspect", "--format", '{{index .Config.Labels "reconciliation.checkpoint"}}', container,
 ], text=True).strip()
-if label not in {"472a", "472b1"}:
+if label not in {"472a", "472b1", "472b2"}:
     raise ValueError("Expected a Phase 4.7.2 audit database container")
 storage = args.storage.resolve(strict=True)
 if storage.parent.parent != Path("/private/tmp") or not storage.parent.name.startswith("reconciliation-audit471."):
