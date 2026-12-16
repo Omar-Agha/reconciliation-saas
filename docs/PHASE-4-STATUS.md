@@ -23,3 +23,5 @@ Phase 4.6.3 is the final customer presentation checkpoint before the Phase 4.7 a
 [Phase 4.7 checkpoints](PHASE-4.7-ROADMAP.md) · [Phase 4.7.1 implementation and verification](PHASE-4.7.1-STATUS.md)
 
 Phase 4.7.1 was architecturally approved at `fa653b1f6d8b05fa1359bfee0ea1dd2ce641ba64`. Phase 4.7.2A corrected REC-01, verified a review-only finding-write prototype across seven equivalent Horizon pairs, and profiled the existing Apply implementation. Production activation and Phase 4.7.2B await architectural review. Phase 4 and the inherited commercial gates remain open. [Phase 4.7.2A checkpoint](PHASE-4.7.2A-STATUS.md)
+
+Phase 4.7.3 qualification at `eb34bb6` received architectural review. Phase 4.7.4 completed the disposable deployment and recovery rehearsal and submitted the development closure report for architectural review. The commercial release gates remain open. [Closure report](PHASE-4.7.4-STATUS.md) · [Commercial acceptance register](PHASE-4-COMMERCIAL-GATES.md)

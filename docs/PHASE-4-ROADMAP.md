@@ -22,6 +22,8 @@ Record each implementation checkpoint in the phase status before edits. Capture 
 
 ## Retained commercial gates
 
+The Phase 4.7.4 [commercial acceptance register](PHASE-4-COMMERCIAL-GATES.md) records the current evidence and explicit acceptance conditions for each deferred gate.
+
 The Phase 4.6 integration contract is in the [Phase 4.5 recovery guide](PHASE-4.5-RECOVERY.md#phase-46-integration). Phase 4.7 retains the 12/61/361-second active targets, the maximum-volume Horizon workload, shared-queue capacity and deployment rehearsal. [Phase 4.5 benchmarks](PHASE-4.5-BENCHMARKS.md)
 
 Phase 3 development closure leaves its existing release gates open. Track them through the [Phase 3.6 audit](PHASE-3.6-REVIEW.md#retained-release-gates) and [Phase 3.6.1 recovery report](PHASE-3.6.1-RECOVERY.md#retained-findings-and-release-gates).
