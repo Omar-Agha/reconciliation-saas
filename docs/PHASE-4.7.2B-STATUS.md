@@ -1,8 +1,25 @@
 # Phase 4.7.2B status
 
+## Phase 4.7.2B.3 deferred audit witness integration
+
+Architectural approval covers the exact audited candidate at clean baseline `2d22a5913ad15f02c4ce38b0f0917969a5cd25f7`. Production integration is complete.
+
+| Acceptance unit                                                                | Status                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reversible Laravel migration and exact installed definition                    | `up()` installed the approved `pg_get_functiondef` byte for byte. `down()` restored the original bytes. The function, constraint trigger and relation identities matched throughout. [Migration](../database/migrations/2026_12_16_001900_optimize_reconciliation_audit_witness.php) |
+| Populated forward and rollback rehearsal, including an existing worker session | The fingerprints of all 29 application tables matched across each operation. The same Horizon process and PostgreSQL connection committed original, migrated and restored pages and sealed 131 matches, 262 claims and the report in one delivery.                                   |
+| Focused financial, concurrency, fencing and invalid-witness verification       | The migration-installed function rejected all 16 invalid witnesses at COMMIT, rolled back both decisions and accepted the valid retry. Focused Pest passed 38 tests and 385 assertions.                                                                                              |
+| Full PostgreSQL, bounded 128 MiB and applicable quality checks                 | The full suite and the six-group 128 MiB suite each passed 487 tests and 4,497 assertions on separate disposable PostgreSQL 18.7 instances. Larastan, Pint, Prettier, migration SQL identity and link checks passed.                                                                 |
+
+In the compatibility rehearsal, nested PostgreSQL plans paired the original function with Apply position 32, the exact candidate with position 64 and the restored original with positions 96, 128 and 131. Each function replacement ran through the ordinary Laravel migration command while the pre-existing worker was between transactions. The snapshots compare all application rows and exclude Laravel’s migration ledger. The two private source originals matched their registered sizes and SHA-256 digests.
+
+Exact runtime equivalence preserves the Phase 4.7.2B.2 performance evidence. In that instrumented 10,000-record pair, Apply took 63.764 s on baseline and 40.686 s with the candidate. The p95 COMMIT tail fell from 485.764 ms to 51.243 ms. Per-match planning added cost in refreshed-statistics replays where the original already used the exact index, and some inexpensive broad probes remained early in the worker run. [Benchmark and trade-offs](PHASE-4.7.2B-APPLY-INVESTIGATION.md#phase-472b2-deferred-audit-witness)
+
+Raw function definitions, populated-table fingerprints, worker traces and regression logs are retained in the private `apply-472b3.aPAnYK` desktop evidence folder. Phase 4.7.3 retains the 61-second and 361-second active targets, maximum-volume and exact-pair storage qualification, shared-queue contention, overlapping workloads and the conditional 180-second replacement claim. Phase 4.7.4 retains deployment lock and rollout rehearsal. [Qualification and deployment gates](PHASE-4.7-ROADMAP.md) · [Commercial gates](PHASE-4-ROADMAP.md#retained-commercial-gates)
+
 ## Phase 4.7.2B.2 deferred audit witness
 
-The checkout was clean at approved baseline `3a8bca820f26d33f2e69ab20b1a054d137da84ce`. The prototype investigation is complete and the proposed migration awaits architectural approval.
+The checkout was clean at approved baseline `3a8bca820f26d33f2e69ab20b1a054d137da84ce`. The prototype investigation ended at the approval gate documented in Phase 4.7.2B.3.
 
 | Acceptance unit                                                        | Status                                                                                                                                                                                                                   |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -11,7 +28,7 @@ The checkout was clean at approved baseline `3a8bca820f26d33f2e69ab20b1a054d137d
 | Invalid audit witnesses, rollback and focused PostgreSQL integrity     | Each arm rejected 16 negative cases at COMMIT, preserved the full page snapshot, accepted the valid retry and passed 38 focused PostgreSQL tests with 385 assertions.                                                    |
 | Evidence, migration disposition and architectural handoff              | Forward and rollback SQL rehearsed on the candidate clone. The review SQL remains under profiling. [Investigation and migration proposal](PHASE-4.7.2B-APPLY-INVESTIGATION.md#phase-472b2-deferred-audit-witness)        |
 
-Plans and benchmark evidence are retained in the private `apply-472b2.D0dPBa` desktop folder. Full regression, maximum-volume qualification and deployment gates remain open.
+Plans and benchmark evidence are retained in the private `apply-472b2.D0dPBa` desktop folder. At the end of B.2, full regression, maximum-volume qualification and deployment gates remained open.
 
 ## Phase 4.7.2B.1 Apply investigation
 

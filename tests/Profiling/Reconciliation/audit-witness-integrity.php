@@ -19,7 +19,9 @@ require __DIR__.'/target.php';
 require __DIR__.'/audit-witness-prototype.php';
 
 $variant = $argv[1] ?? '';
-DB::unprepared(auditWitnessDefinition($variant));
+if ($variant !== 'installed') {
+    DB::unprepared(auditWitnessDefinition($variant));
+}
 $fixture = ApplyFixture::pair(2);
 $run = ApplyFixture::evaluated($fixture);
 ApplyFixture::step($fixture, $run);

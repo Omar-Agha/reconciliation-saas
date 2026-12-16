@@ -387,6 +387,10 @@ Combine the published report buckets for display only within the same currency a
 
 Replace the immediate finding guard through a reversible migration using the reviewed PostgreSQL definitions. A zero- or one-sample INSERT can establish the same proof through one scoped lookup that retains the run row lock. Misses continue through the original ordered checks. The measured improvement requires no trigger replacement or data rewrite and preserves validation for attempted conflict-suppressed inserts. Use the existing engine and worker contract across the migration and its rollback. [Phase 4.7.2A integration](PHASE-4.7.2A-STATUS.md#approved-finding-guard-integration)
 
+## D048 · Replan the audit witness at financial COMMIT
+
+Install the exact reviewed audit witness from `2d22a59` through a reversible function replacement. Planning the audit read per match prevents a cached small-table actor scan from persisting as audit history grows. The extra planning has a measured cost when refreshed statistics already favor the exact index. Keep the same deferred trigger and validate the original actor, target, type and metadata along with the exact claims, purpose revision and finding checkpoint proofs. [Investigation](PHASE-4.7.2B-APPLY-INVESTIGATION.md#phase-472b2-deferred-audit-witness) · [Integration](PHASE-4.7.2B-STATUS.md#phase-472b3-deferred-audit-witness-integration)
+
 ## Open questions by phase
 
 | Resolve by                          | Question                                                                                                                                     | Why it matters                                                                                                                                                                              |
