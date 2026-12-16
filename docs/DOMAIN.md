@@ -79,6 +79,10 @@ The [Phase 4.0 design](RECONCILIATION.md) proposes the rules below and the detai
 - Use tenant-aware foreign keys and uniqueness constraints to enforce relationship integrity and idempotency. The proposed initial confirmation consumes each positive transaction in full and permits a single active claim in a purpose. A future partial model would need a transactional sum ceiling and an approved residual policy.
 - Use a durable operation key so a retried confirmation, import, or run can resume incomplete work or return its recorded outcome. A reversal preserves the original allocations and decision, records the reversal once, and restores capacity in the same transaction. Expose reversal history in subsequent review and reporting.
 
+### Phase 5 proposal
+
+A [review case](EXCEPTIONS.md) records investigation and disposition independently of allocation. [Manual policy v1](EXCEPTIONS.md#manual-policy-v1) distinguishes a genuinely missing reference and a choice between documented contenders from conflicting reference history. Only a separate authorized confirmation consumes both primaries. A linked reversal closes both claims at a new revision. [Financial contracts](PHASE-5-ARCHITECTURE.md) and [approval decisions](DECISIONS.md#d049--phase-50-exception-management-and-manual-reconciliation) remain under review.
+
 ## Open design questions
 
 - Which currencies and maximum amounts belong in the initial supported set, and which metadata source provides minor-unit scales?

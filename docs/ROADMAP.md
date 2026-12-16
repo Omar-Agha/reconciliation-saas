@@ -34,13 +34,15 @@ Each phase closes when its acceptance criteria are demonstrated through the rele
 
 ## Phase 4 — Reconciliation domain and matching engine
 
-**Phase 4 development closure is awaiting architectural review.** Phase 4.6 completed manual customer acceptance. Phase 4.7 qualified the approved engine, then rehearsed deployment, rollback, rolling workers and recovery on disposable services. The measured capacity, retained storage and shared-load latency gates remain open for commercial release. [Development closure report](PHASE-4.7.4-STATUS.md) · [Phase 4.7 checkpoints](PHASE-4.7-ROADMAP.md) · [Commercial acceptance register](PHASE-4-COMMERCIAL-GATES.md)
+**Phase 4 development closure is architecturally approved at `979eb5a`.** Phase 4.6 completed manual customer acceptance. Phase 4.7 qualified the approved engine, then rehearsed deployment, rollback, rolling workers and recovery on disposable services. The measured capacity, retained storage and shared-load latency gates remain open for commercial release. [Development closure report](PHASE-4.7.4-STATUS.md) · [Phase 4.7 checkpoints](PHASE-4.7-ROADMAP.md) · [Commercial acceptance register](PHASE-4-COMMERCIAL-GATES.md)
 
 - An authorized member can configure supported matching conditions and execute a run over two selected data sources in the same organization. Each run preserves its input scope, rule configuration, and engine version or equivalent execution identity.
 - The initial rule uses equality on the configured normalized reference and exact amounts in the same currency, with explicitly mapped transaction directions. The engine confirms only eligible, unambiguous one-to-one candidates. Tests cover ambiguous, unmatched, cross-currency, direction, and overlapping candidate cases. Results explain the applicable rule and outcome.
 - Match and allocation changes commit atomically. PostgreSQL tests demonstrate that overlapping runs and queue retries cannot over-allocate a transaction or duplicate a committed financial outcome. Fixtures demonstrate reproducible results for the same inputs and rules.
 
 ## Phase 5 — Exception management and manual reconciliation
+
+**Phase 5.0 is proposed for architectural review.** The [exception workflow](EXCEPTIONS.md), [financial contracts](PHASE-5-ARCHITECTURE.md) and [approval decisions](DECISIONS.md#d049--phase-50-exception-management-and-manual-reconciliation) define the proposed MVP. See the [checkpoint plan](PHASE-5-ROADMAP.md) and [design handoff](PHASE-5.0-STATUS.md). Phase 5.1 requires explicit approval.
 
 - Authorized reviewers can inspect source evidence, investigate unmatched and ambiguous records, record reasons and notes, and confirm or reject eligible proposals. They can create eligible full one-to-one manual matches and resolve or classify exceptions.
 - An authorized reversal restores available amounts and retains the original match, its evidence, and a linked reversal record. Tests exercise decision and reversal permissions, atomicity, and conflicting operations.

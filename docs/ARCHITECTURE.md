@@ -107,6 +107,10 @@ Transactions supplies the source-publication guard and bounded current eligibili
 
 The customer preparation review and import page read the same scoped assessment of financial validation, normalization prerequisites and automatic reconciliation limitations. Prepared imports remain immutable. The customer results pages read sealed per-unit report buckets, persisted findings and authoritative matches. Current participant evidence is a bounded Transactions read and appears alongside historical acceptance. [Phase 4.6.2 decisions](DECISIONS.md#d045--assess-downstream-readiness-before-freezing-an-import)
 
+## Proposed Phase 5 boundary
+
+Exceptions owns tenant review cases and their history. Reconciliation validates manual proposals and alone opens or closes claims in the existing purpose. Both modules use one PostgreSQL transaction for a command that links a case to a financial change. Transactions and Ingestion remain the authorities for source evidence. The customer panel calls scoped queries and actions. See the [workflow](EXCEPTIONS.md) and [persistence and locking proposal](PHASE-5-ARCHITECTURE.md).
+
 ## Tenancy and access
 
 - Use a shared PostgreSQL database with a required `organization_id` on tenant-owned records. Accounts may belong to multiple organizations. Membership is unique within each user and organization pair, and tenant roles are attached to the membership.
