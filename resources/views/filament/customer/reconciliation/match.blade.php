@@ -39,7 +39,7 @@
             </dl>
         </div>
     </x-filament::section>
-    <x-filament::section :heading="__('reconciliation.current_evidence')">
+    <x-filament::section :heading="__('exceptions.automated')">
         <div style="display:grid;gap:0.65rem">
             <div><x-filament::badge :color="$currentStatus === 'disputed' ? 'warning' : 'gray'">{{ __('reconciliation.evidence_status.'.$currentStatus) }}</x-filament::badge></div>
             @if ($decision->disputed())

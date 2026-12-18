@@ -28,6 +28,12 @@ final class ViewReconciliationMatch extends ViewRecord
 
     protected string $view = 'filament.customer.reconciliation.match';
 
+    // This read-only page has no record form. Keep projections out of the Livewire snapshot.
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        return [];
+    }
+
     public function getTitle(): string
     {
         $reference = $this->getRecord()->getAttribute('reference_value');
@@ -35,20 +41,27 @@ final class ViewReconciliationMatch extends ViewRecord
         return $reference === null ? __('reconciliation.match_number', ['id' => $this->getRecord()->getKey()]) : (string) $reference;
     }
 
+    /** @var array<string,mixed>|null */
+    private ?array $viewData = null;
+
     protected function getViewData(): array
     {
+        if ($this->viewData !== null) {
+            return $this->viewData;
+        }
         $record = $this->getRecord();
         abort_unless($record instanceof ReconciliationMatch, 404);
         $id = (int) $record->getKey();
 
-        return app(CustomerAccess::class)->run(function (User $actor) use ($record, $id): array {
+        return $this->viewData = app(CustomerAccess::class)->run(function (User $actor) use ($record, $id): array {
             $decision = app(FinancialResults::class)->decisions($actor, $record->run_id, $id - 1, 1, current: true)[0] ?? null;
             abort_unless($decision !== null && $decision->id === $id, 404);
             $inputs = app(CustomerFindings::class)->participants($actor, $record->run_id, $decision->left, $decision->right);
 
             $mayReview = ExceptionCaseResource::canViewAny();
-            $reviewCase = $mayReview ? app(CaseQueries::class)->findForMatch($actor, $id) : null;
-            $related = $mayReview ? app(CaseQueries::class)->related($actor, app(Runs::class)->find($actor, $record->run_id),
+            $run = $mayReview ? app(Runs::class)->find($actor, $record->run_id) : null;
+            $reviewCase = $run ? app(CaseQueries::class)->forMatch($actor, $run, $decision) : null;
+            $related = $run ? app(CaseQueries::class)->related($actor, $run,
                 [$decision->left, $decision->right], $reviewCase?->id)->limit(5)->get()->all() : [];
 
             return ['reviewCase' => $reviewCase, 'relatedReviews' => $related,
@@ -68,8 +81,8 @@ final class ViewReconciliationMatch extends ViewRecord
     {
         $id = (int) $this->getRecord()->getKey();
 
-        return Action::make('investigate')->label(__('exceptions.review_match'))->visible(fn () => ExceptionCaseResource::canViewAny())
-            ->schema([ReviewForm::intent(fn (User $actor): array => ['match', $id, app(CaseQueries::class)->findForMatch($actor, $id)?->version])])
+        return ReviewForm::intake(fn () => $this->getViewData())
+            ->schema([ReviewForm::intent(fn (User $actor): array => ['match', $id, $this->getViewData()['reviewCase']?->version])])
             ->action(function (array $data, Action $action) use ($id): void {
                 ReviewForm::submit($data['intent'], $action, function (User $actor, int $member, string $uuid, array $context) use ($id): array {
                     abort_unless($context[0] === 'match' && $context[1] === $id, 403);

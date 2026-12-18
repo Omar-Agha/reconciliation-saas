@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Filament\Customer\Exceptions\ListExceptionCases;
 use App\Filament\Customer\Exceptions\ViewExceptionCase;
+use App\Filament\Customer\Reconciliation\Pages\ListReconciliationMatches;
 use App\Filament\Customer\Reconciliation\Pages\ViewReconciliationFindings;
+use App\Filament\Customer\Reconciliation\Pages\ViewReconciliationMatch;
 use App\Models\User;
 use App\Modules\Audit\Enums\AuditAction;
 use App\Modules\Exceptions\CaseQueries;
@@ -131,7 +134,7 @@ it('triages the first and repeat Orders and Stripe findings without changing fin
         ->and(DB::table('audit_events')->where('action', AuditAction::ExceptionActivity->value)->count())->toBe(8)
         ->and(DB::table('audit_events')->whereRaw("metadata::text LIKE '%Private discrepancy note%'")->exists())->toBeFalse();
     $base = reviewPanel($fixture);
-    $this->get($base.'/exceptions')->assertOk()->assertSee('Independent exports')->assertSee('Reported pair');
+    $this->get($base.'/exceptions')->assertOk()->assertSee('Independent exports')->assertSee('Financial discrepancy');
     $this->get($base.'/exceptions/'.$review['case'])->assertOk()->assertSee('Historical outcome')
         ->assertSee('Private discrepancy note')->assertDontSee('<b>Private discrepancy note</b>', false)
         ->assertSee('Current allocation')->assertSee('5.00');
@@ -277,15 +280,16 @@ it('submits the mounted Filament case actions and protects their intent from sub
     $finding = $orders->id('ORD002');
     Livewire::withQueryParams(['finding' => $finding, 'side' => 'left'])
         ->test(ViewReconciliationFindings::class, ['record' => $run->id])
-        ->assertSee('Start review')
-        ->mountAction('investigate')->callMountedAction()->assertHasNoErrors();
+        ->assertSee('Open case')
+        ->mountAction('investigate')->assertMountedActionModalSee('Open an investigation?')->assertMountedActionModalSee('Open a case for this finding')
+        ->assertMountedActionModalSee('Stripe minus Orders')->assertMountedActionModalSee('-5.00 USD')->callMountedAction()->assertHasNoErrors();
     $case = DB::table('exception_cases')->sole();
     $this->get($path.'/exceptions/'.$case->id)->assertOk()->assertSee('Acknowledge');
     Livewire::test(ViewExceptionCase::class, ['record' => $case->id])
         ->mountAction('acknowledge')->fillForm(['intent' => 'substituted'])->callMountedAction()->assertStatus(403);
     expect(DB::table('exception_cases')->sole()->status)->toBe('open');
     Livewire::test(ViewExceptionCase::class, ['record' => $case->id])
-        ->mountAction('acknowledge')->callMountedAction()->assertHasNoErrors();
+        ->mountAction('acknowledge')->assertMountedActionModalSee("Acknowledge Case #{$case->id}?")->assertMountedActionModalSee('from Open to Investigating')->callMountedAction()->assertHasNoErrors();
     expect(DB::table('exception_cases')->sole()->status)->toBe('investigating');
     Livewire::test(ViewExceptionCase::class, ['record' => $case->id])
         ->mountAction('note')->fillForm(['note' => 'Escaped <script>review</script>'])->callMountedAction()->assertHasNoErrors();
@@ -356,6 +360,13 @@ it('bounds populated case and activity pages and rejects unaudited transitions',
     preg_match('/href="([^"]*activity_page=[^"]+)"/', $response->getContent(), $links);
     $this->get(html_entity_decode($links[1]))->assertOk()->assertSee('Note 1')->assertDontSee('Note 27');
     $this->get($base.'/exceptions')->assertOk()->assertSee('Next');
+    $list = Livewire::test(ListExceptionCases::class)->set('tableRecordsPerPage', 'all');
+    $page = $list->instance()->getTableRecords();
+    expect($page->count())->toBe(25);
+    expect($page->nextCursor()->parameter('cursor_activity'))->toBe($page->last()->getRawOriginal('activity_at'));
+    $list->call('setPage', $page->nextCursor()->encode(), 'page');
+    expect($list->instance()->getTableRecords()->pluck('reference_value')->all())->toBe(['K3', 'K2']);
+    $list->searchTable('#'.$case['case'])->assertCountTableRecords(1)->assertSee('K1');
 });
 
 it('rechecks authority after a waiting organization lock and denies an unverified or platform-only actor', function (): void {
@@ -441,4 +452,272 @@ it('reuses a subject across policy versions, filters and out-of-order visits wit
             ->and($distinct['case'])->not->toBe($created['case'])
             ->and($detail['related']->items())->toBe([]);
     });
+});
+
+it('distinguishes each reciprocal occurrence and requires explicit reopening before attachment', function (): void {
+    $orders = OrdersAndStripe::create();
+    $fixture = $orders->fixture;
+    $runs = [$orders->run(), $orders->run(), $orders->run()];
+    $base = reviewPanel($fixture);
+    $left = $orders->id('ORD002');
+    $right = $orders->id('PAY002');
+    $before = reviewFinancialFingerprints();
+    $page = fn (int $index, bool $reverse = false) => Livewire::withQueryParams([
+        'finding' => $reverse ? $right : $left, 'side' => $reverse ? 'right' : 'left',
+    ])->test(ViewReconciliationFindings::class, ['record' => $runs[$index]->id]);
+    $page(0)->callAction('investigate')->assertHasNoErrors();
+    $case = DB::table('exception_cases')->sole();
+    foreach ([true, false] as $reverse) {
+        $page(0, $reverse)->assertSee('Evidence already attached')->assertSee("View case #{$case->id}")->assertDontSee('Attach evidence to Case');
+    }
+    $retry = $page(1)->mountAction('investigate');
+    $page(1, true)->assertSee("Attach evidence to Case #{$case->id}")->mountAction('investigate')
+        ->assertMountedActionModalSee("Attach evidence to Case #{$case->id}?")->assertMountedActionModalSee('Add this observation')
+        ->callMountedAction()->assertHasNoErrors();
+    $retry->callMountedAction()->assertHasNoErrors()->assertNotified('No changes made. Showing the existing case.');
+    $page(1)->assertSee('Evidence already attached')->assertDontSee('Attach evidence to Case');
+    $linked = DB::table('exception_occurrences')->orderBy('id')->get();
+    expect($linked)->toHaveCount(2)->and(DB::table('exception_activities')->count())->toBe(2);
+    foreach ($linked as $item) {
+        $this->get($base.'/exceptions/'.$case->id.'?occurrence='.$item->id)->assertOk()
+            ->assertSee("Selected evidence · Evidence #{$item->id} · run #{$item->run_id}")->assertSee('View evidence')->assertSee('Stripe minus Orders');
+    }
+    $work = fn () => Livewire::test(ViewExceptionCase::class, ['record' => $case->id]);
+    $work()->callAction('acknowledge')->assertHasNoErrors();
+    $work()->mountAction('resolve')->assertMountedActionModalSee('No other active financial decision')->fillForm(['reason' => 'no_action', 'explanation' => 'Verified shortfall.'])
+        ->callMountedAction()->assertHasNoErrors();
+    $page(2)->assertSee('Investigation resolved')->assertSee('Reopen the investigation')->assertDontSee('Attach evidence to Case');
+    $fixture->asMember(function () use ($fixture, $runs, $left): void {
+        expect(fn () => app(ReviewCases::class)->finding($fixture->actor, reviewMember(), reviewUuid(), $runs[2]->id, RunSide::Left, $left, 4))
+            ->toThrow(HttpException::class);
+    });
+    $work()->mountAction('reopen')->assertMountedActionModalSee('Reconsider previous resolution')->assertMountedActionModalSee('clear the assignment')
+        ->fillForm(['reason' => 'reconsider', 'explanation' => 'Check latest import.'])->callMountedAction()->assertHasNoErrors();
+    $work()->assertSee('Previous resolution')->assertSee('Verified shortfall.')->assertSee('Check latest import.')->assertActionVisible('acknowledge');
+    $page(2)->assertSee('Attach evidence to Case')->callAction('investigate')->assertHasNoErrors();
+    expect(DB::table('exception_occurrences')->count())->toBe(3)
+        ->and(DB::table('exception_activities')->count())->toBe(6)->and(reviewFinancialFingerprints())->toBe($before);
+});
+
+it('separates active investigations from automated match assessments and detects a genuinely new observation', function (): void {
+    $orders = OrdersAndStripe::create();
+    $fixture = $orders->fixture;
+    $orders->run();
+    $match = DB::table('reconciliation_matches')->where('left_transaction_id', $orders->id('ORD001'))->soleValue('id');
+    $base = reviewPanel($fixture);
+    $page = fn () => Livewire::test(ViewReconciliationMatch::class, ['record' => $match]);
+    $before = reviewFinancialFingerprints();
+    $page()->mountAction('investigate')->assertMountedActionModalSee("Open an investigation for Match #{$match}?")
+        ->assertMountedActionModalSee('accepted decision and its allocations')->callMountedAction()->assertHasNoErrors();
+    $case = DB::table('exception_cases')->sole();
+    $page()->assertSet('data', [])->assertSee('Evidence already attached')->assertDontSee('Attach evidence to Case')->assertSee('Investigation open');
+    Livewire::test(ViewExceptionCase::class, ['record' => $case->id])->callAction('acknowledge')->assertHasNoErrors();
+    $page()->assertSee('Under investigation')->assertSee('No current dispute detected')->assertSee('Accepted financial decision');
+    $this->get($base.'/reconciliation-matches')->assertOk()->assertSee('Under investigation');
+    Livewire::test(ListReconciliationMatches::class)->assertSee('Under investigation')->call('investigation', $match)->assertStatus(403);
+    $fixture->asMember(function () use ($fixture, $match, $case): void {
+        $queries = app(CaseQueries::class);
+        $detail = $queries->detail($fixture->actor, $case->id, null);
+        expect($detail['covering'])->toBeNull()->and($detail['claims'])->toHaveCount(2);
+        expect(fn () => app(ReviewCases::class)->work($fixture->actor, reviewMember(), reviewUuid(), $case->id, 2, $detail['selectedEvidence']->id,
+            ReviewAction::Resolve, ['reason' => 'addressed', 'decision' => $match, 'explanation' => 'Self citation.']))
+            ->toThrow(HttpException::class, 'does not currently cover');
+    });
+    expect(reviewFinancialFingerprints())->toBe($before);
+    $orders->dispute();
+    $afterDispute = reviewFinancialFingerprints();
+    $page()->assertSee('Later evidence disputed')->assertSee('Attach evidence to Case')->callAction('investigate')->assertHasNoErrors();
+    $page()->assertSee('Evidence already attached')->assertDontSee('Attach evidence to Case');
+    expect(DB::table('exception_occurrences')->count())->toBe(2)->and(reviewFinancialFingerprints())->toBe($afterDispute);
+
+    $viewer = User::factory()->create();
+    addTestMember($fixture->left->fixture->source->organization, $viewer, OrganizationRole::Viewer);
+    reviewPanel($fixture, $viewer);
+    $this->get($base.'/reconciliation-matches')->assertOk()->assertDontSee('Under investigation');
+    $this->get($base.'/reconciliation-runs/'.DB::table('reconciliation_matches')->where('id', $match)->value('run_id').'/findings')
+        ->assertOk()->assertDontSee('Under investigation')->assertDontSee('View case')->assertDontSee('Not yet reviewed');
+    $page()->assertActionHidden('investigate');
+    $this->get($base.'/reconciliation-matches/'.$match)->assertOk()->assertDontSee('View case')->assertDontSee('Under investigation')->assertDontSee('Evidence already attached');
+    $this->get($base.'/exceptions/'.$case->id)->assertForbidden();
+});
+
+it('validates actual assignment and classification changes and retains private history with safe member fallbacks', function (): void {
+    $orders = OrdersAndStripe::create();
+    $fixture = $orders->fixture;
+    $run = $orders->run();
+    $mine = $fixture->asMember(fn () => reviewMember());
+    $other = addTestMember($fixture->left->fixture->source->organization, User::factory()->create(['name' => 'Nora']), OrganizationRole::Analyst);
+    reviewPanel($fixture);
+    $before = reviewFinancialFingerprints();
+    Livewire::withQueryParams(['finding' => $orders->id('ORD004')])->test(ViewReconciliationFindings::class, ['record' => $run->id])
+        ->callAction('investigate')->assertHasNoErrors();
+    $case = DB::table('exception_cases')->sole();
+    $occurrence = DB::table('exception_occurrences')->soleValue('id');
+    $page = fn () => Livewire::test(ViewExceptionCase::class, ['record' => $case->id]);
+    $page()->assertSet('data', [])->assertSee('No established counterpart')->assertSee('400.00 USD')->assertDontSee('Signed difference')->assertDontSee('>0.00 USD<', false);
+    $work = fn (int $version, ReviewAction $action, array $data) => $fixture->asMember(fn () => app(ReviewCases::class)->work(
+        $fixture->actor, reviewMember(), reviewUuid(), $case->id, $version, $occurrence, $action, $data));
+    expect(fn () => $work(1, ReviewAction::Assign, []))->toThrow(HttpException::class, 'different investigator');
+    $page()->callAction('assign', ['assignee' => $mine])->assertHasNoActionErrors();
+    $page()->callAction('assign', ['assignee' => $mine])->assertHasActionErrors(['assignee']);
+    foreach ([$other->id, null] as $selection) {
+        $page()->mountAction('assign')->fillForm(['assignee' => $selection])->callMountedAction()->assertHasActionErrors(['explanation'])
+            ->assertMountedActionModalSee('Enter an explanation')->assertDontSee('Review the latest evidence');
+        expect(fn () => $work(2, ReviewAction::Assign, ['assignee' => $selection]))->toThrow(HttpException::class, 'Enter an explanation');
+    }
+    $page()->callAction('assign', ['assignee' => $other->id, 'explanation' => 'Hand over.'])->assertHasNoActionErrors();
+    $page()->callAction('assign', ['assignee' => null, 'explanation' => 'Return to queue.'])->assertHasNoActionErrors();
+    $page()->callAction('classify', ['classification' => 'other'])->assertHasActionErrors(['explanation']);
+    $page()->callAction('classify', ['classification' => 'missing_information'])->assertHasNoActionErrors();
+    $page()->callAction('classify', ['classification' => 'missing_information'])->assertHasActionErrors(['classification']);
+    expect(fn () => $work(5, ReviewAction::Classify, ['classification' => 'missing_information']))->toThrow(HttpException::class, 'different classification');
+    $page()->mountAction('classify')->fillForm(['classification' => 'source_identity'])->callMountedAction()->assertHasActionErrors(['explanation'])
+        ->assertSchemaStateSet(['classification' => 'source_identity'])->fillForm(['explanation' => 'Source checked.'])->callMountedAction()->assertHasNoActionErrors();
+    $page()->assertSee('Assignment removed')->assertSee('Nora')->assertSee('Source checked.')->assertSee('Missing information')->assertDontSee('Membership #');
+    $other->delete();
+    $page()->assertSee('Member unavailable')->assertDontSee('Nora')->assertSee('Hand over.');
+    expect(DB::table('exception_activities')->count())->toBe(6)->and(DB::table('exception_cases')->soleValue('version'))->toBe(6)
+        ->and(reviewFinancialFingerprints())->toBe($before);
+});
+
+it('offers only the exact active decision and rechecks the preview when a claim disappears', function (): void {
+    $foreign = OrdersAndStripe::create();
+    $foreign->run();
+    $foreignDecision = DB::table('reconciliation_matches')->orderBy('id')->value('id');
+    $orders = OrdersAndStripe::create();
+    $fixture = $orders->fixture;
+    $first = $orders->run();
+    $subject = $orders->id('ORD004');
+    $unrelated = DB::table('reconciliation_matches')->where('left_transaction_id', $orders->id('ORD001'))->soleValue('id');
+    $review = $fixture->asMember(function () use ($fixture, $first, $subject): array {
+        $cases = app(ReviewCases::class);
+        $case = $cases->finding($fixture->actor, reviewMember(), reviewUuid(), $first->id, RunSide::Left, $subject);
+
+        return $cases->work($fixture->actor, reviewMember(), reviewUuid(), $case['case'], 1, $case['occurrence'], ReviewAction::Acknowledge);
+    });
+    $base = reviewPanel($fixture);
+    $modal = fn () => Livewire::test(ViewExceptionCase::class, ['record' => $review['case']])->mountAction('resolve');
+    $data = ['reason' => 'addressed', 'confirm_decision' => true, 'explanation' => 'Covered by a later match.'];
+    $resolve = fn (int $id) => $fixture->asMember(fn () => app(ReviewCases::class)->work($fixture->actor, reviewMember(),
+        reviewUuid(), $review['case'], 2, $review['occurrence'], ReviewAction::Resolve,
+        ['reason' => 'addressed', 'decision' => $id, 'explanation' => 'Check coverage.']));
+    $modal()->assertMountedActionModalSee('No other active financial decision')->fillForm($data)->callMountedAction()->assertHasActionErrors(['reason']);
+
+    $fixture->publish($fixture->right->prepare("2026-09-19,400,USD,PAY007,REF004,,,,,,C\n"));
+    $purpose = ReconciliationPurpose::ProviderSettlement;
+    $other = $fixture->asMember(function () use ($fixture, $purpose): int {
+        $manager = app(ManageConfigurations::class);
+        $config = $manager->createDraft($fixture->actor, 'Other purpose', $purpose, $fixture->left->fixture->source->id,
+            $purpose->leftRole(), $fixture->right->fixture->source->id, $purpose->rightRole(), true);
+        $manager->publishAndActivate($fixture->actor, $config, new MatchingPolicy(8));
+
+        return $config;
+    });
+    $run = $fixture->admit(new RunRequest($other, '2026-09-17', '2026-09-19', '2026-09-17', '2026-09-19', null, reviewUuid()));
+    ApplyFixture::completed($fixture, ApplyFixture::applied($fixture, ApplyFixture::evaluated($fixture, $run)));
+    $wrongPurpose = DB::table('reconciliation_matches')->where('left_transaction_id', $subject)->soleValue('id');
+    $modal()->assertMountedActionModalSee('No other active financial decision');
+    $later = $orders->run();
+    $eligible = DB::table('reconciliation_matches')->where('run_id', $later->id)->soleValue('id');
+    $before = reviewFinancialFingerprints();
+    foreach ([$foreignDecision, $wrongPurpose, $unrelated] as $invalid) {
+        expect(fn () => $resolve($invalid))->toThrow(HttpException::class, 'does not currently cover');
+    }
+
+    $viewer = User::factory()->create();
+    $member = addTestMember($fixture->left->fixture->source->organization, $viewer, OrganizationRole::Viewer);
+    expect(fn () => app(TenantContext::class)->runForMember($viewer, $fixture->organizationId, fn () => app(ReviewCases::class)
+        ->work($viewer, $member->id, reviewUuid(), $review['case'], 2, $review['occurrence'], ReviewAction::Resolve,
+            ['reason' => 'addressed', 'decision' => $eligible, 'explanation' => 'Unauthorized.'])))->toThrow(AuthorizationException::class);
+
+    $preview = $modal()->fillForm($data)->assertMountedActionModalSee("Confirm Match #{$eligible} as resolution evidence")
+        ->assertMountedActionModalSee('REF004')->assertMountedActionModalSee('400.00 USD')->assertMountedActionModalSee('Stripe')
+        ->assertMountedActionModalDontSee('Active match number');
+    // Phase 5.1 has no release command. Model closed intervals only in this connection's read projection.
+    DB::beginTransaction();
+    try {
+        DB::statement('CREATE TEMP VIEW reconciliation_match_participants AS
+            SELECT organization_id, purpose_code, transaction_id, match_id, opened_revision, opened_revision + 1 AS closed_revision
+            FROM public.reconciliation_match_participants');
+        expect(fn () => $resolve($eligible))->toThrow(HttpException::class, 'does not currently cover');
+        $preview->callMountedAction()->assertHasActionErrors(['reason'])->assertMountedActionModalSee('Refresh the case')
+            ->assertSchemaStateSet(['explanation' => $data['explanation']]);
+        expect(DB::table('exception_cases')->soleValue('status'))->toBe('investigating');
+    } finally {
+        DB::rollBack();
+    }
+    $modal()->fillForm([...$data, 'confirm_decision' => false])->callMountedAction()->assertHasActionErrors(['confirm_decision']);
+    $modal()->fillForm($data)->callMountedAction()->assertHasNoActionErrors();
+    $this->get($base.'/exceptions/'.$review['case'])->assertOk()->assertSee('Addressed by another decision')->assertSee("Match #{$eligible}");
+    expect(DB::table('exception_activities')->where('action', 'resolve')->soleValue('decision_id'))->toBe($eligible)
+        ->and(reviewFinancialFingerprints())->toBe($before);
+});
+
+it('limits candidate disclosure and combines case search, tabs and filters in the current tenant', function (): void {
+    $foreign = OrdersAndStripe::create();
+    $foreignRun = $foreign->run();
+    $foreign->fixture->asMember(fn () => app(ReviewCases::class)->finding($foreign->fixture->actor, reviewMember(), reviewUuid(), $foreignRun->id, RunSide::Left, $foreign->id('ORD003')));
+    $orders = OrdersAndStripe::create();
+    $fixture = $orders->fixture;
+    $first = $orders->run();
+    $base = reviewPanel($fixture);
+    Livewire::withQueryParams(['finding' => $orders->id('ORD003')])->test(ViewReconciliationFindings::class, ['record' => $first->id])
+        ->callAction('investigate')->assertHasNoErrors();
+    $id = DB::table('exception_cases')->where('organization_id', $fixture->organizationId)->soleValue('id');
+    $url = $base.'/exceptions/'.$id;
+    $this->get($url)->assertOk()->assertSee('Known candidates for this record: 2')->assertSee('complete captured candidate set')
+        ->assertSee('PAY003')->assertSee('PAY004')->assertSee('None was accepted')->assertSee('300.00 USD');
+    $analyst = User::factory()->create();
+    addTestMember($fixture->left->fixture->source->organization, $analyst, OrganizationRole::Analyst);
+    reviewPanel($fixture, $analyst);
+    $this->get($url)->assertOk()->assertSee('Known candidates for this record: 2')->assertDontSee('PAY003')->assertDontSee('PAY004')->assertDontSee('ORD003');
+    reviewPanel($fixture);
+    $fixture->asMember(function () use ($fixture, $orders, $first): void {
+        $work = app(ReviewCases::class);
+        $case = $work->finding($fixture->actor, reviewMember(), reviewUuid(), $first->id, RunSide::Left, $orders->id('ORD002'));
+        $work->work($fixture->actor, reviewMember(), reviewUuid(), $case['case'], 1, $case['occurrence'], ReviewAction::Assign, ['assignee' => reviewMember()]);
+        $work->work($fixture->actor, reviewMember(), reviewUuid(), $case['case'], 2, $case['occurrence'], ReviewAction::Classify, ['classification' => 'amount_difference']);
+        $work->work($fixture->actor, reviewMember(), reviewUuid(), $case['case'], 3, $case['occurrence'], ReviewAction::Acknowledge);
+    });
+
+    $listing = fn () => Livewire::test(ListExceptionCases::class);
+    $listing()->assertSee('Unclassified')->assertSee('Unassigned')->assertSee('Difference · -5.00 USD')
+        ->searchTable('#'.$id)->assertSee('REF003')->assertDontSee('REF002')->searchTable('ref003')->assertCountTableRecords(1)
+        ->searchTable('PAY003')->assertCountTableRecords(0)->searchTable('%')->assertCountTableRecords(0);
+    $listing()->set('activeTab', 'mine')->assertSee('REF002')->assertDontSee('REF003')
+        ->set('activeTab', 'unassigned')->assertSee('REF003')->assertDontSee('REF002')
+        ->set('activeTab', 'resolved')->assertCountTableRecords(0)
+        ->set('activeTab', 'investigating')->searchTable('REF00')->assertCountTableRecords(1);
+    $listing()->filterTable('status', 'open')->assertSee('REF003')->assertDontSee('REF002')
+        ->filterTable('assignment', 'mine')->assertCountTableRecords(0);
+    $listing()->filterTable('classification', 'amount_difference')->assertSee('REF002')->assertDontSee('REF003')
+        ->filterTable('configuration', ['configuration_id' => $foreign->fixture->configurationId])->assertCountTableRecords(0);
+});
+
+it('keeps bounded samples read-only and distinguishes revisions even when both source cutoffs stay fixed', function (): void {
+    $orders = OrdersAndStripe::create();
+    $fixture = $orders->fixture;
+    $fixture->publish($fixture->right->prepare("2026-09-18,300,USD,PAY008,REF003,,,,,,C\n2026-09-18,300,USD,PAY009,REF003,,,,,,C\n"));
+    $first = $fixture->admit(new RunRequest($fixture->configurationId, '2026-09-17', '2026-09-18', '2026-09-17', '2026-09-18', null, reviewUuid()));
+    $run = ApplyFixture::completed($fixture, ApplyFixture::applied($fixture, ApplyFixture::evaluated($fixture, $first)));
+    $match = DB::table('reconciliation_matches')->soleValue('id');
+    $review = $fixture->asMember(function () use ($orders, $fixture, $run, $match): array {
+        $cases = app(ReviewCases::class);
+        $cases->match($fixture->actor, reviewMember(), reviewUuid(), $match);
+
+        return $cases->finding($fixture->actor, reviewMember(), reviewUuid(), $run->id, RunSide::Left, $orders->id('ORD003'));
+    });
+    $base = reviewPanel($fixture);
+    $this->get($base.'/exceptions/'.$review['case'])->assertOk()->assertSee('Known candidates for this record: 4')
+        ->assertSee('only part of the candidates')->assertDontSee('complete captured candidate set')->assertSee('comparison only');
+    $this->get($base.'/reconciliation-matches/'.$match)->assertOk()->assertSee('Evidence already attached');
+    $orders->run();
+    $before = reviewFinancialFingerprints();
+    Livewire::test(ViewReconciliationMatch::class, ['record' => $match])->assertSee('Attach evidence to Case')
+        ->callAction('investigate')->assertHasNoErrors();
+    $observations = DB::table('exception_occurrences')->where('match_id', $match)->orderBy('id')->get();
+    expect($observations->pluck('allocation_revision')->all())->toBe([1, 2])
+        ->and($observations->pluck('left_cutoff')->unique())->toHaveCount(1)
+        ->and($observations->pluck('right_cutoff')->unique())->toHaveCount(1)
+        ->and(reviewFinancialFingerprints())->toBe($before);
 });

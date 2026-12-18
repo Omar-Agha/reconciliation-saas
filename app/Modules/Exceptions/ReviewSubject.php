@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Exceptions;
 
 use App\Modules\Reconciliation\Financial\ApplyDisposition;
+use App\Modules\Reconciliation\Queries\ReconciliationDecision;
 use App\Modules\Reconciliation\Queries\RunDetails;
 use App\Modules\Reconciliation\Runs\RunSide;
 use stdClass;
@@ -32,6 +33,20 @@ final readonly class ReviewSubject
 
         return new self($run, 'record', $side === RunSide::Left ? $finding->transaction_id : null,
             $side === RunSide::Right ? $finding->transaction_id : null);
+    }
+
+    /** @return array{run_id:int,anchor_id:int} */
+    public function findingKey(): array
+    {
+        return ['run_id' => $this->run->id, 'anchor_id' => $this->left ?? $this->right];
+    }
+
+    /** @return array{left_cutoff:int,right_cutoff:int,allocation_revision:int} */
+    public static function observationKey(ReconciliationDecision $decision, int $revision): array
+    {
+        abort_if($decision->leftCurrentCutoff === null || $decision->rightCurrentCutoff === null, 404);
+
+        return ['left_cutoff' => $decision->leftCurrentCutoff, 'right_cutoff' => $decision->rightCurrentCutoff, 'allocation_revision' => $revision];
     }
 
     /** @return array{organization_id:int,configuration_id:int,purpose_code:string,kind:string,left_transaction_id:?int,right_transaction_id:?int,match_id:?int} */

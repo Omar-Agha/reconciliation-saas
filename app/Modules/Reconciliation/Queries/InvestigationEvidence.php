@@ -8,12 +8,25 @@ use App\Models\User;
 use App\Modules\Reconciliation\ReconciliationAccess;
 use App\Modules\Reconciliation\Runs\RunSide;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
 final readonly class InvestigationEvidence
 {
     public function __construct(private ReconciliationAccess $access) {}
+
+    /** Join only at an attached anchor (left for pairs and accepted matches). */
+    public function summaries(User $actor): Builder
+    {
+        return DB::table('reconciliation_run_records as i')
+            ->where('i.organization_id', $this->access->organizationForRead($actor))
+            ->join('reconciliation_run_findings as f', fn (JoinClause $join) => $join
+                ->on('f.organization_id', 'i.organization_id')->on('f.run_id', 'i.run_id')->on('f.transaction_id', 'i.transaction_id'))
+            ->select('i.organization_id', 'i.run_id', 'i.transaction_id', 'i.reference_value', 'i.amount_minor',
+                'i.currency_code', 'i.currency_scale', 'f.delta_minor')
+            ->selectRaw('coalesce(f.apply_disposition, f.outcome) as outcome');
+    }
 
     public function matchRun(User $actor, int $match): int
     {

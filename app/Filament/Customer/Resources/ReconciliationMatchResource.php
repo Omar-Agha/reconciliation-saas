@@ -19,6 +19,8 @@ use App\Modules\Reconciliation\Queries\CustomerReconciliation;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Layout\Grid;
+use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -54,27 +56,35 @@ final class ReconciliationMatchResource extends ReconciliationResource
 
     public static function table(Table $table): Table
     {
-        return self::customerTable($table)->modifyQueryUsing(fn (Builder $query, ListReconciliationMatches $livewire): Builder => $livewire
+        return self::customerTable($table)->enforcePaginationPageOptions()->modifyQueryUsing(fn (Builder $query, ListReconciliationMatches $livewire): Builder => $livewire
             ->run === null ? $query : $query->where('reconciliation_matches.run_id', $livewire->run))
             ->columns([
-                TextColumn::make('reference_value')->label(__('reconciliation.reference'))->wrap()
-                    ->url(fn (ReconciliationMatch $record): string => self::getUrl('view', ['record' => $record]))
-                    ->placeholder(__('transactions.missing'))
-                    ->description(fn (ReconciliationMatch $record): string => __('reconciliation.match_number', ['id' => $record->getKey()])),
-                TextColumn::make('source_pair')->label(__('reconciliation.source_pair'))->wrap()
-                    ->state(fn (ReconciliationMatch $record): string => $record->getAttribute('left_name').' · '.$record->getAttribute('right_name')),
-                TextColumn::make('exact_amount')->label(__('reconciliation.reconciled_amount'))
-                    ->state(fn (ReconciliationMatch $record): string => Display::amount((string) $record->left_minor, $record->currency_scale, $record->currency_code)),
-                TextColumn::make('purpose_code')->label(__('reconciliation.purpose'))
-                    ->formatStateUsing(fn (string $state): string => __('reconciliation.purposes.'.$state)),
-                TextColumn::make('configuration_name')->label(__('reconciliation.configuration'))->wrap()
-                    ->description(fn (ReconciliationMatch $record): string => __('reconciliation.run_number', ['id' => $record->run_id])),
-                TextColumn::make('decided_at')->label(__('reconciliation.decision_time'))
-                    ->formatStateUsing(fn (string $state): string => Display::decisionTime(CarbonImmutable::parse($state))),
-                TextColumn::make('current_evidence_status')->label(__('reconciliation.current_evidence_status'))->badge()
-                    ->state(fn (ReconciliationMatch $record, ListReconciliationMatches $livewire): string => $livewire->currentEvidence((int) $record->getKey()))
-                    ->color(fn (string $state): string => $state === 'disputed' ? 'warning' : 'gray')
-                    ->formatStateUsing(fn (string $state): string => __('reconciliation.evidence_status.'.$state)),
+                Grid::make(['md' => 2, 'xl' => 3])->schema([
+                    Stack::make([
+                        TextColumn::make('reference_value')->wrap()->weight('semibold')
+                            ->placeholder(__('transactions.missing'))
+                            ->description(fn (ReconciliationMatch $record): string => __('reconciliation.match_number', ['id' => $record->getKey()])),
+                        TextColumn::make('exact_amount')->wrap()
+                            ->state(fn (ReconciliationMatch $record): string => Display::amount((string) $record->left_minor, $record->currency_scale, $record->currency_code)),
+                        TextColumn::make('source_pair')->wrap()
+                            ->state(fn (ReconciliationMatch $record): string => $record->getAttribute('left_name').' · '.$record->getAttribute('right_name')),
+                    ])->space(1),
+                    Stack::make([
+                        TextColumn::make('purpose_code')->wrap()->formatStateUsing(fn (string $state): string => __('reconciliation.purposes.'.$state)),
+                        TextColumn::make('configuration_name')->wrap()
+                            ->description(fn (ReconciliationMatch $record): string => __('reconciliation.run_number', ['id' => $record->run_id])),
+                        TextColumn::make('decided_at')->wrap()->color('gray')
+                            ->formatStateUsing(fn (string $state): string => Display::decisionTime(CarbonImmutable::parse($state))),
+                    ])->space(1),
+                    Stack::make([
+                        TextColumn::make('current_evidence_status')->wrap()
+                            ->state(fn (ReconciliationMatch $record, ListReconciliationMatches $livewire): string => $livewire->currentEvidence((int) $record->getKey()))
+                            ->color(fn (string $state): string => $state === 'disputed' ? 'warning' : 'gray')
+                            ->formatStateUsing(fn (string $state): string => __('exceptions.automated').' · '.__('reconciliation.evidence_status.'.$state)),
+                        TextColumn::make('investigation')->wrap()->color('primary')
+                            ->state(fn (ReconciliationMatch $record, ListReconciliationMatches $livewire): ?string => $livewire->investigation((int) $record->getKey())),
+                    ])->space(1),
+                ]),
             ])->defaultSort(fn (Builder $query): Builder => $query->orderByDesc('reconciliation_matches.id'))->defaultKeySort(false)
             ->filters([
                 Filter::make('configuration')->label(__('reconciliation.configuration'))->schema([Forms::configuration()->required(false)])

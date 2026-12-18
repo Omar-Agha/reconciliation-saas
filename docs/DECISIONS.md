@@ -404,6 +404,12 @@ Install the exact reviewed audit witness from `2d22a59` through a reversible fun
 | 5E · Financial persistence    | Share the existing match, full-claim and purpose model. Distinguish manual origin, permit proven reference absence and give a reversal its own revision.                                                                              | One allocation ceiling across writers. Requires origin-specific database proofs, history readers and a compatible rollout. A separate manual ledger would risk double allocation.              |
 | 5F · Reversal                 | Permit one bilateral release of a committed automatic or manual decision, even if later disputed or archived. Require a fresh risk review. No automatic exclusion or replacement.                                                     | Corrects an association without editing evidence or clearing holds. Later eligible Apply can match the records again. A lasting veto would change engine policy.                               |
 
+## D050 · Phase 5.1.1 investigation actions and evidence
+
+Keep [D049](#d049--phase-50-exception-management-and-manual-reconciliation) and the existing schema. Determine attachment from the exact observation key, separately from subject lookup. Reject unchanged assignment and classification submissions under the case lock after replay checks. This avoids misleading history and version conflicts while keeping earlier entries and allowing deliberate notes.
+
+For an administrative resolution citing another decision, project the one possible active covering match from current same-purpose claims. Require explicit confirmation of that specific decision. The encrypted intent binds its identity and the command rechecks coverage under lock. A global search or manual match number adds opportunities to cite the wrong decision. Neither the preview nor the citation changes a claim. See the [workflow](EXCEPTIONS.md#investigation-and-resolution) and [verification record](PHASE-5.1.1-STATUS.md).
+
 ## Open questions by phase
 
 | Resolve by                          | Question                                                                                                                                     | Why it matters                                                                                                      |

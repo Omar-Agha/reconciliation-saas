@@ -46,7 +46,7 @@ final readonly class ReviewCases
                 abort_if($report === null, 404);
                 $subject = ReviewSubject::finding($report->run, $side, $this->findings->find($actor, $run, $side, $transaction));
                 abort_if($subject === null, 404);
-                $keys = ['run_id' => $run, 'anchor_id' => $subject->left ?? $subject->right];
+                $keys = $subject->findingKey();
 
                 return $this->attach($org, $member, $uuid, $digest, $subject, $keys, [
                     'counterpart_id' => $subject->kind === 'pair' ? $subject->right : null,
@@ -66,7 +66,7 @@ final readonly class ReviewCases
                 abort_unless($decision?->id === $match && $decision->leftCurrentCutoff !== null && $decision->rightCurrentCutoff !== null
                     && $decision->leftCurrent !== null && $decision->rightCurrent !== null, 404);
                 $subject = new ReviewSubject($run, 'match', $decision->left, $decision->right, $match);
-                $keys = ['left_cutoff' => $decision->leftCurrentCutoff, 'right_cutoff' => $decision->rightCurrentCutoff, 'allocation_revision' => $revision];
+                $keys = ReviewSubject::observationKey($decision, $revision);
 
                 return $this->attach($org, $member, $uuid, $digest, $subject, $keys, [
                     'run_id' => $run->id, 'match_id' => $match,
@@ -122,6 +122,10 @@ final readonly class ReviewCases
                 $before = $this->state($case);
                 $reason = $input['reason'];
                 $this->transition($case, $action);
+                $selection = $action === ReviewAction::Assign ? $input['assignee'] : $input['classification'];
+                abort_if($action === ReviewAction::Assign && $selection === $before['assignee'], 422, __('exceptions.same_assignee'));
+                abort_if($action === ReviewAction::Classify && $selection === $before['classification'], 422, __('exceptions.same_classification'));
+                abort_if($case->requiresExplanation($action, $selection) && $input['explanation'] === '', 422, __('exceptions.reason_required'));
                 if ($action === ReviewAction::Assign) {
                     $assignee = $input['assignee'] === null ? null : OrganizationMembership::query()
                         ->where('organization_id', $org->id)->where('id', $input['assignee'])->with('user')->firstOrFail();
@@ -137,17 +141,10 @@ final readonly class ReviewCases
                     $case->classification = Classification::from($input['classification']);
                     $reason = 'classification_changed';
                 }
-                if (($action === ReviewAction::Assign && $before['assignee'] !== $case->assignee_membership_id && $before['assignee'] !== null)
-                    || ($action === ReviewAction::Classify && (($before['classification'] !== null && $before['classification'] !== $input['classification'])
-                        || $case->classification === Classification::Other))) {
-                    abort_if($input['explanation'] === '', 422, __('exceptions.reason_required'));
-                }
                 if ($input['decision'] !== null) {
                     $run = $this->runs->find($actor, $occurrence->run_id);
-                    $ids = array_values(array_filter([$case->left_transaction_id, $case->right_transaction_id]));
-                    $claims = $this->evidence->allocations($actor, $run, $ids);
-                    abort_unless(count($claims) === count($ids) && array_values(array_unique($claims)) === [$input['decision']]
-                        && $case->match_id !== $input['decision'], 409, __('exceptions.decision_unavailable'));
+                    $claims = $this->evidence->allocations($actor, $run, $case->transactions());
+                    abort_unless($case->coveringDecision($claims) === $input['decision'], 409, __('exceptions.decision_unavailable'));
                 }
 
                 return $this->record($org, $member, $uuid, $digest, $case, $occurrence, $action, $before, $reason,
